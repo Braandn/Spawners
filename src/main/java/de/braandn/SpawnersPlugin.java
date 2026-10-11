@@ -1,5 +1,6 @@
 package de.braandn;
 
+import de.braandn.config.ConfigManager;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -45,7 +46,8 @@ public class SpawnersPlugin extends JavaPlugin {
 
   private static SpawnersPlugin instance;
   private VersionChecker versionChecker;
-  
+  private ConfigManager configManager;
+
   public static NamespacedKey SPAWNER_TYPE_KEY;
   public static NamespacedKey SPAWNER_AMOUNT_KEY;
   public static NamespacedKey PLACED_CUSTOM_KEY;
@@ -79,7 +81,16 @@ public class SpawnersPlugin extends JavaPlugin {
   @Override
   public void onEnable() {
     instance = this;
-    saveDefaultConfig();
+    configManager = new ConfigManager(this);
+    try {
+      configManager.ensureMainConfigUpToDate();
+      reloadConfig();
+    } catch (Exception ex) {
+      getLogger().severe("Could not load or migrate config.yml - disabling plugin.");
+      ex.printStackTrace();
+      Bukkit.getPluginManager().disablePlugin(this);
+      return;
+    }
     saveResource("drops.yml", false);
 
     SPAWNER_TYPE_KEY = new NamespacedKey(this, "spawner_type");
@@ -194,6 +205,11 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   public void reloadPluginState() {
+    try {
+      configManager.ensureMainConfigUpToDate();
+    } catch (Exception ex) {
+      throw new IllegalStateException("Could not migrate config.yml.", ex);
+    }
     reloadConfig();
     saveResource("drops.yml", false);
 

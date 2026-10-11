@@ -1,3 +1,6 @@
+# Config schema version used for automatic migrations.
+config-version: 1
+
 spawner:
   # How often each active spawner is processed (smaller = more frequent updates).
   processing-interval-ticks: 20

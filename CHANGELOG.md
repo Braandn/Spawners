@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.3] - Unreleased
+
+- Added versioned `config.yml` migration.
+
 ## [1.0.2] - 2026-04-04
 
 - Added support for Minecraft `26.1.1` / Paper `26.1.1.build.14-alpha`.

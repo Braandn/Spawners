@@ -1,0 +1,124 @@
+package de.braandn.config;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
+import org.bukkit.configuration.InvalidConfigurationException;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class ConfigManagerTest {
+
+  private static final Logger LOGGER = Logger.getLogger(ConfigManagerTest.class.getName());
+
+  @TempDir Path tempDir;
+
+  @Test
+  void createsFreshConfigAtCurrentVersion() throws Exception {
+    ConfigManager manager = createManager(tempDir);
+
+    manager.ensureMainConfigUpToDate();
+
+    Path configPath = tempDir.resolve("config.yml");
+    assertTrue(Files.exists(configPath));
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(1, config.getInt("config-version"));
+    assertTrue(
+        Files.readString(configPath)
+            .contains("# Config schema version used for automatic migrations."));
+  }
+
+  @Test
+  void migratesVersionlessConfigAndPreservesUserValues() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        spawner:
+          processing-interval-ticks: 40
+          max-spawner-stack: 250
+        messages:
+          no-silktouch: "&7Custom silk touch requirement"
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(1, config.getInt("config-version"));
+    assertEquals(40, config.getInt("spawner.processing-interval-ticks"));
+    assertEquals(250, config.getInt("spawner.max-spawner-stack"));
+    assertEquals(
+        "&7Custom silk touch requirement", config.getString("messages.no-silktouch"));
+    assertTrue(config.getBoolean("spawner.collect-xp"));
+    assertTrue(config.isSet("messages.commands.reload.success"));
+    assertTrue(
+        Files.readString(configPath)
+            .contains("# Config schema version used for automatic migrations."));
+  }
+
+  @Test
+  void treatsInvalidConfigVersionAsVersionZero() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        config-version: "banana"
+        spawner:
+          processing-interval-ticks: 30
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(1, config.getInt("config-version"));
+    assertEquals(30, config.getInt("spawner.processing-interval-ticks"));
+    assertTrue(config.getBoolean("spawner.collect-xp"));
+  }
+
+  @Test
+  void failsWhenConfigVersionIsNewerThanSupported() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    String original =
+        """
+        config-version: 99
+        spawner:
+          processing-interval-ticks: 20
+        """;
+    Files.writeString(configPath, original);
+
+    ConfigManager manager = createManager(tempDir);
+    IllegalStateException exception =
+        assertThrows(IllegalStateException.class, manager::ensureMainConfigUpToDate);
+
+    assertTrue(exception.getMessage().contains("newer config version 99"));
+    assertEquals(original, Files.readString(configPath));
+  }
+
+  private static ConfigManager createManager(Path dataFolder) {
+    return new ConfigManager(dataFolder.toFile(), bundledConfigSupplier(), LOGGER, List.of(new ConfigVersion1Migration()));
+  }
+
+  private static Supplier<InputStream> bundledConfigSupplier() {
+    return () -> ConfigManagerTest.class.getResourceAsStream("/config.yml");
+  }
+
+  private static YamlConfiguration loadYaml(Path file)
+      throws IOException, InvalidConfigurationException {
+    YamlConfiguration yaml = new YamlConfiguration();
+    yaml.options().parseComments(true);
+    yaml.load(file.toFile());
+    return yaml;
+  }
+}
