@@ -3,6 +3,7 @@ package de.braandn.commands;
 import de.braandn.SpawnersPlugin;
 import de.braandn.utils.SpawnerItem;
 import de.braandn.utils.SpawnerTypes;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -55,14 +56,19 @@ public class MajesticSpawnersCommand implements TabExecutor {
       return true;
     }
 
-    try {
-      plugin.reloadPluginState();
-      sendConfiguredMessage(sender, "reload.success");
-    } catch (Exception ex) {
-      sendConfiguredMessage(sender, "reload.failure");
-      plugin.getLogger().severe("Could not reload MajesticSpawners.");
-      ex.printStackTrace();
-    }
+    Bukkit.getGlobalRegionScheduler()
+        .execute(
+            plugin,
+            () -> {
+              try {
+                plugin.reloadPluginState();
+                sendConfiguredMessage(sender, "reload.success");
+              } catch (Exception ex) {
+                sendConfiguredMessage(sender, "reload.failure");
+                plugin.getLogger().severe("Could not reload MajesticSpawners.");
+                ex.printStackTrace();
+              }
+            });
 
     return true;
   }
@@ -115,30 +121,41 @@ public class MajesticSpawnersCommand implements TabExecutor {
     }
 
     ItemStack spawnerItem = SpawnerItem.buildSpawnerItem(spawnerType, amount);
-    Map<Integer, ItemStack> leftover = target.getInventory().addItem(spawnerItem);
-    boolean droppedAtFeet = !leftover.isEmpty();
-    leftover
-        .values()
-        .forEach(item -> target.getWorld().dropItemNaturally(target.getLocation(), item));
-
     String displayType = SpawnerItem.formatType(spawnerType);
     final String amountValue = String.valueOf(amount);
-    sendConfiguredMessage(
-        sender,
-        droppedAtFeet ? "give.sender-success-overflow" : "give.sender-success",
-        msg ->
-            msg.replace("%player%", target.getName())
-                .replace("%amount%", amountValue)
-                .replace("%type%", displayType));
+    ScheduledTask scheduled =
+        target
+            .getScheduler()
+            .run(
+                plugin,
+                task -> {
+                  Map<Integer, ItemStack> leftover = target.getInventory().addItem(spawnerItem);
+                  boolean droppedAtFeet = !leftover.isEmpty();
+                  leftover
+                      .values()
+                      .forEach(item -> target.getWorld().dropItemNaturally(target.getLocation(), item));
 
-    if (sender != target) {
-      sendConfiguredMessage(
-          target,
-          "give.target-success",
-          msg -> msg.replace("%amount%", amountValue).replace("%type%", displayType));
-      if (droppedAtFeet) {
-        sendConfiguredMessage(target, "give.target-overflow");
-      }
+                  sendConfiguredMessage(
+                      sender,
+                      droppedAtFeet ? "give.sender-success-overflow" : "give.sender-success",
+                      msg ->
+                          msg.replace("%player%", target.getName())
+                              .replace("%amount%", amountValue)
+                              .replace("%type%", displayType));
+
+                  if (sender != target) {
+                    sendConfiguredMessage(
+                        target,
+                        "give.target-success",
+                        msg -> msg.replace("%amount%", amountValue).replace("%type%", displayType));
+                    if (droppedAtFeet) {
+                      sendConfiguredMessage(target, "give.target-overflow");
+                    }
+                  }
+                },
+                () -> sendConfiguredMessage(sender, "give.player-offline"));
+    if (scheduled == null) {
+      sendConfiguredMessage(sender, "give.player-offline");
     }
 
     return true;

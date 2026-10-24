@@ -1,6 +1,7 @@
 package de.braandn;
 
 import de.braandn.config.ConfigManager;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
 
 import de.braandn.utils.*;
 import org.bukkit.Bukkit;
@@ -56,23 +58,18 @@ public class SpawnersPlugin extends JavaPlugin {
   private Map<String, SpawnerData> spawnerCache;
   private Map<ChunkKey, Set<String>> chunkIndex;
   private Map<String, LootTable> lootTableCache;
-  private Map<String, IntRange> xpRangeCache;
+  private volatile Map<String, IntRange> xpRangeCache;
   private Set<String> fallbackLootTypes;
   private Set<String> warnedLootTypes;
   private Map<UUID, GUISession> guiSessions;
   private Map<String, Set<UUID>> guiSessionsBySpawner;
   private Map<UUID, Map<String, String>> storageFilterPreferences;
   private Set<String> dirtySpawners;
-  private List<String> activeSpawnerOrder;
-  private Map<String, Integer> activeSpawnerPositions;
+  private final Map<ChunkKey, ScheduledTask> chunkTasks = new ConcurrentHashMap<>();
   private DropCatalogService dropCatalogService;
   private SpawnerRecipeService spawnerRecipeService;
   private SpawnerPersistenceService persistenceService;
-  private int processingTaskId = -1;
-  private int saveTaskId = -1;
-  private int processingCursor = 0;
-  private double processingBudget = 0.0d;
-  private long currentProcessingTick = 0L;
+  private volatile ScheduledTask saveTask;
 
   public static SpawnersPlugin getInstance() {
     return instance;
@@ -112,8 +109,6 @@ public class SpawnersPlugin extends JavaPlugin {
     guiSessionsBySpawner = new ConcurrentHashMap<>();
     storageFilterPreferences = new ConcurrentHashMap<>();
     dirtySpawners = ConcurrentHashMap.newKeySet();
-    activeSpawnerOrder = new ArrayList<>();
-    activeSpawnerPositions = new HashMap<>();
     persistenceService = new SpawnerPersistenceService(this);
 
     if (!loadPersistedSpawners()) {
@@ -139,7 +134,6 @@ public class SpawnersPlugin extends JavaPlugin {
 
     spawnerRecipeService.registerConfiguredRecipes();
     activateSpawnersInLoadedChunks();
-    scheduleProcessingTask();
     scheduleSaveTask();
 
     versionChecker = new VersionChecker(this);
@@ -150,57 +144,39 @@ public class SpawnersPlugin extends JavaPlugin {
 
   @Override
   public void onDisable() {
-    cancelProcessingTask();
+    cancelChunkTasks();
     cancelSaveTask();
+    Bukkit.getAsyncScheduler().cancelTasks(this);
 
     if (persistenceService != null) {
-      persistenceService.shutdownAndFlush(snapshotDirtySpawners(true));
+      List<SpawnerRecord> finalSnapshots = new ArrayList<>();
+      snapshotDirtySpawners(true, finalSnapshots::add);
+      persistenceService.shutdownAndFlush(finalSnapshots);
       persistenceService = null;
     }
   }
 
-  public void startTicker(SpawnerData data) {
-    if (data == null || !isSpawnerChunkLoaded(data)) {
+  public void startChunkTicker(World world, int chunkX, int chunkZ) {
+    ChunkKey key = new ChunkKey(world.getName(), chunkX, chunkZ);
+    if (!chunkIndex.containsKey(key)) {
       return;
     }
 
-    String spawnerId = data.getSpawnerId();
-    if (activeSpawnerPositions.containsKey(spawnerId)) {
-      return;
-    }
-
-    data.setLastProcessingTick(currentProcessingTick);
-    activeSpawnerPositions.put(spawnerId, activeSpawnerOrder.size());
-    activeSpawnerOrder.add(spawnerId);
+    chunkTasks.computeIfAbsent(key, k -> scheduleChunkTask(world, k));
   }
 
-  public void stopTicker(String spawnerId) {
-    Integer removedIndex = activeSpawnerPositions.remove(spawnerId);
-    if (removedIndex == null) {
-      return;
+  public void stopWorldTickers(String worldName) {
+    for (ChunkKey key : List.copyOf(chunkTasks.keySet())) {
+      if (key.world().equals(worldName)) {
+        stopChunkTicker(worldName, key.chunkX(), key.chunkZ());
+      }
     }
+  }
 
-    int lastIndex = activeSpawnerOrder.size() - 1;
-    String lastSpawnerId = activeSpawnerOrder.remove(lastIndex);
-    if (removedIndex < lastIndex) {
-      activeSpawnerOrder.set(removedIndex, lastSpawnerId);
-      activeSpawnerPositions.put(lastSpawnerId, removedIndex);
-    }
-
-    if (activeSpawnerOrder.isEmpty()) {
-      processingCursor = 0;
-      processingBudget = 0.0d;
-      return;
-    }
-
-    if (processingCursor > lastIndex) {
-      processingCursor = 0;
-    } else if (removedIndex < processingCursor) {
-      processingCursor--;
-    }
-
-    if (processingCursor < 0 || processingCursor >= activeSpawnerOrder.size()) {
-      processingCursor = 0;
+  public void stopChunkTicker(String worldName, int chunkX, int chunkZ) {
+    ScheduledTask task = chunkTasks.remove(new ChunkKey(worldName, chunkX, chunkZ));
+    if (task != null) {
+      task.cancel();
     }
   }
 
@@ -220,7 +196,7 @@ public class SpawnersPlugin extends JavaPlugin {
     dropCatalogService.load();
     spawnerRecipeService.registerConfiguredRecipes();
 
-    scheduleProcessingTask();
+    restartChunkTickers();
     scheduleSaveTask();
     refreshOpenSessionsFromConfig();
   }
@@ -230,7 +206,7 @@ public class SpawnersPlugin extends JavaPlugin {
       return;
     }
 
-    persistenceService.queueUpserts(snapshotDirtySpawners(false));
+    snapshotDirtySpawners(false, persistenceService::queueUpsert);
   }
 
   public Map<String, SpawnerData> getSpawnerCache() {
@@ -250,9 +226,13 @@ public class SpawnersPlugin extends JavaPlugin {
     if (previous != null) {
       unindexGuiSession(playerId, previous);
     }
-    guiSessionsBySpawner
-        .computeIfAbsent(session.getSpawnerId(), key -> ConcurrentHashMap.newKeySet())
-        .add(playerId);
+    guiSessionsBySpawner.compute(
+        session.getSpawnerId(),
+        (key, viewers) -> {
+          Set<UUID> updated = viewers != null ? viewers : ConcurrentHashMap.<UUID>newKeySet();
+          updated.add(playerId);
+          return updated;
+        });
   }
 
   public void clearGuiSession(UUID playerId) {
@@ -311,20 +291,27 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   public void unregisterSpawner(String spawnerId) {
-    stopTicker(spawnerId);
     dirtySpawners.remove(spawnerId);
 
     SpawnerData removed = spawnerCache.remove(spawnerId);
     if (removed != null) {
+      synchronized (removed) {
+        removed.markRemoved();
+        queueDelete(spawnerId);
+      }
       unindexSpawner(removed);
-    }
-
-    if (persistenceService != null) {
-      persistenceService.queueDelete(spawnerId);
+    } else {
+      queueDelete(spawnerId);
     }
 
     for (Map<String, String> perSpawner : storageFilterPreferences.values()) {
       perSpawner.remove(spawnerId);
+    }
+  }
+
+  private void queueDelete(String spawnerId) {
+    if (persistenceService != null) {
+      persistenceService.queueDelete(spawnerId);
     }
   }
 
@@ -345,13 +332,18 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   public void flushSpawner(SpawnerData data) {
-    if (data == null || !data.isDirty() || !data.shouldQueuePersistence() || persistenceService == null) {
+    if (data == null || persistenceService == null) {
       return;
     }
 
-    SpawnerRecord snapshot = data.snapshot();
-    data.markQueuedForPersistence(snapshot.version());
-    persistenceService.queueUpsert(snapshot);
+    synchronized (data) {
+      if (data.isRemoved() || !data.isDirty() || !data.shouldQueuePersistence()) {
+        return;
+      }
+      SpawnerRecord snapshot = data.snapshot();
+      data.markQueuedForPersistence(snapshot.version());
+      persistenceService.queueUpsert(snapshot);
+    }
   }
 
   public void markPersisted(String spawnerId, long version) {
@@ -360,9 +352,14 @@ public class SpawnersPlugin extends JavaPlugin {
       return;
     }
 
-    data.markPersisted(version);
-    if (!data.isDirty()) {
-      dirtySpawners.remove(spawnerId);
+    synchronized (data) {
+      if (version > data.getMutationVersion()) {
+        return;
+      }
+      data.markPersisted(version);
+      if (!data.isDirty()) {
+        dirtySpawners.remove(spawnerId);
+      }
     }
   }
 
@@ -391,95 +388,104 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   private void indexSpawner(SpawnerData data) {
-    chunkIndex
-        .computeIfAbsent(
-            new ChunkKey(data.getWorld(), data.getChunkX(), data.getChunkZ()),
-            key -> ConcurrentHashMap.newKeySet())
-        .add(data.getSpawnerId());
+    chunkIndex.compute(
+        new ChunkKey(data.getWorld(), data.getChunkX(), data.getChunkZ()),
+        (key, spawnerIds) -> {
+          Set<String> ids = spawnerIds != null ? spawnerIds : ConcurrentHashMap.<String>newKeySet();
+          ids.add(data.getSpawnerId());
+          return ids;
+        });
   }
 
   private void unindexSpawner(SpawnerData data) {
-    ChunkKey key = new ChunkKey(data.getWorld(), data.getChunkX(), data.getChunkZ());
-    Set<String> spawnerIds = chunkIndex.get(key);
-    if (spawnerIds == null) {
-      return;
-    }
-
-    spawnerIds.remove(data.getSpawnerId());
-    if (spawnerIds.isEmpty()) {
-      chunkIndex.remove(key);
-    }
-  }
-
-  private boolean isSpawnerChunkLoaded(SpawnerData data) {
-    World world = Bukkit.getWorld(data.getWorld());
-    return world != null && world.isChunkLoaded(data.getChunkX(), data.getChunkZ());
+    chunkIndex.computeIfPresent(
+        new ChunkKey(data.getWorld(), data.getChunkX(), data.getChunkZ()),
+        (key, spawnerIds) -> {
+          spawnerIds.remove(data.getSpawnerId());
+          return spawnerIds.isEmpty() ? null : spawnerIds;
+        });
   }
 
   private void activateSpawnersInLoadedChunks() {
-    processingCursor = 0;
-    processingBudget = 0.0d;
-    for (SpawnerData data : spawnerCache.values()) {
-      if (isSpawnerChunkLoaded(data)) {
-        startTicker(data);
+    for (ChunkKey key : chunkIndex.keySet()) {
+      World world = Bukkit.getWorld(key.world());
+      if (world != null && world.isChunkLoaded(key.chunkX(), key.chunkZ())) {
+        startChunkTicker(world, key.chunkX(), key.chunkZ());
       }
     }
   }
 
-  private void processActiveSpawners() {
-    currentProcessingTick++;
-    int activeCount = activeSpawnerOrder.size();
-    if (activeCount == 0) {
-      processingBudget = 0.0d;
-      return;
-    }
+  private long getProcessingInterval() {
+    return Math.max(1L, getConfig().getLong("spawner.processing-interval-ticks", 20L));
+  }
 
-    long processingInterval =
-        Math.max(1L, getConfig().getLong("spawner.processing-interval-ticks", 20L));
-    processingBudget += activeCount / (double) processingInterval;
+  private ScheduledTask scheduleChunkTask(World world, ChunkKey key) {
+    long interval = getProcessingInterval();
+    long initialDelay = ThreadLocalRandom.current().nextLong(1L, interval + 1L);
+    return Bukkit.getRegionScheduler()
+        .runAtFixedRate(
+            this,
+            world,
+            key.chunkX(),
+            key.chunkZ(),
+            task -> tickChunk(world, key, interval),
+            initialDelay,
+            interval);
+  }
 
-    int batchSize = Math.min(activeCount, (int) Math.floor(processingBudget));
-    if (batchSize <= 0) {
-      return;
-    }
-    processingBudget -= batchSize;
-
-    int processed = 0;
-    while (processed < batchSize && !activeSpawnerOrder.isEmpty()) {
-      if (processingCursor >= activeSpawnerOrder.size()) {
-        processingCursor = 0;
-      }
-
-      String spawnerId = activeSpawnerOrder.get(processingCursor);
-      processingCursor++;
-      processed++;
-
-      SpawnerData data = spawnerCache.get(spawnerId);
-      if (data == null) {
-        stopTicker(spawnerId);
-        continue;
-      }
-
-      long lastTick = data.getLastProcessingTick();
-      long elapsedTicks =
-          lastTick <= 0L ? processingInterval : Math.max(1L, currentProcessingTick - lastTick);
-      data.setLastProcessingTick(currentProcessingTick);
-      tickSpawner(data, elapsedTicks);
+  private void restartChunkTickers() {
+    for (ChunkKey key : List.copyOf(chunkTasks.keySet())) {
+      World world = Bukkit.getWorld(key.world());
+      chunkTasks.computeIfPresent(
+          key,
+          (k, previous) -> {
+            previous.cancel();
+            return world != null ? scheduleChunkTask(world, k) : null;
+          });
     }
   }
 
-  private void tickSpawner(SpawnerData data, long elapsedTicks) {
+  private void cancelChunkTasks() {
+    for (ChunkKey key : List.copyOf(chunkTasks.keySet())) {
+      ScheduledTask task = chunkTasks.remove(key);
+      if (task != null) {
+        task.cancel();
+      }
+    }
+  }
+
+  private void tickChunk(World world, ChunkKey key, long elapsedTicks) {
+    if (Bukkit.getWorld(key.world()) != world || !world.isChunkLoaded(key.chunkX(), key.chunkZ())) {
+      stopChunkTicker(key.world(), key.chunkX(), key.chunkZ());
+      return;
+    }
+
+    List<SpawnerData> spawners = getSpawnersInChunk(key.world(), key.chunkX(), key.chunkZ());
+    if (spawners.isEmpty()) {
+      chunkTasks.computeIfPresent(
+          key,
+          (k, current) -> {
+            if (chunkIndex.containsKey(k)) {
+              return current;
+            }
+            current.cancel();
+            return null;
+          });
+      return;
+    }
+
+    for (SpawnerData data : spawners) {
+      tickSpawner(world, data, elapsedTicks);
+    }
+  }
+
+  private void tickSpawner(World world, SpawnerData data, long elapsedTicks) {
     if (data == null) {
       return;
     }
 
     int stackAmount = data.getAmount();
     if (stackAmount <= 0) {
-      return;
-    }
-
-    World world = Bukkit.getWorld(data.getWorld());
-    if (world == null || !world.isChunkLoaded(data.getChunkX(), data.getChunkZ())) {
       return;
     }
 
@@ -531,7 +537,7 @@ public class SpawnersPlugin extends JavaPlugin {
     }
 
     if (gainedXp > 0) {
-      data.setExperience(addSaturated(data.getExperience(), gainedXp));
+      data.addExperience(gainedXp);
     }
 
     if (itemsAdded || gainedXp > 0) {
@@ -688,7 +694,7 @@ public class SpawnersPlugin extends JavaPlugin {
     Map<String, IntRange> ranges = new HashMap<>(defaultXpRanges());
     ConfigurationSection section = getConfig().getConfigurationSection("spawner.xp-ranges");
     if (section == null) {
-      return ranges;
+      return Map.copyOf(ranges);
     }
 
     for (String key : section.getKeys(false)) {
@@ -697,7 +703,7 @@ public class SpawnersPlugin extends JavaPlugin {
         ranges.put(SpawnerTypes.canonicalType(key), parsed);
       }
     }
-    return ranges;
+    return Map.copyOf(ranges);
   }
 
   private IntRange parseRange(Object raw) {
@@ -786,42 +792,28 @@ public class SpawnersPlugin extends JavaPlugin {
     return null;
   }
 
-  private void scheduleProcessingTask() {
-    cancelProcessingTask();
-    processingCursor = 0;
-    processingBudget = 0.0d;
-    processingTaskId =
-        Bukkit.getScheduler().runTaskTimer(this, this::processActiveSpawners, 1L, 1L).getTaskId();
-  }
-
-  private void cancelProcessingTask() {
-    if (processingTaskId != -1) {
-      Bukkit.getScheduler().cancelTask(processingTaskId);
-      processingTaskId = -1;
-    }
-  }
-
   private void scheduleSaveTask() {
     cancelSaveTask();
     long saveIntervalSecs = getConfig().getLong("spawner.save-interval-seconds", 60L);
     long saveIntervalTicks = Math.max(20L, saveIntervalSecs * 20L);
-    saveTaskId =
-        Bukkit.getScheduler().runTaskTimer(this, this::flushDirty, saveIntervalTicks, saveIntervalTicks).getTaskId();
+    saveTask =
+        Bukkit.getGlobalRegionScheduler()
+            .runAtFixedRate(this, task -> flushDirty(), saveIntervalTicks, saveIntervalTicks);
   }
 
   private void cancelSaveTask() {
-    if (saveTaskId != -1) {
-      Bukkit.getScheduler().cancelTask(saveTaskId);
-      saveTaskId = -1;
+    ScheduledTask task = saveTask;
+    if (task != null) {
+      task.cancel();
+      saveTask = null;
     }
   }
 
-  private List<SpawnerRecord> snapshotDirtySpawners(boolean includeQueued) {
+  private void snapshotDirtySpawners(boolean includeQueued, Consumer<SpawnerRecord> sink) {
     if (dirtySpawners.isEmpty()) {
-      return List.of();
+      return;
     }
 
-    List<SpawnerRecord> snapshots = new ArrayList<>();
     for (String spawnerId : new LinkedHashSet<>(dirtySpawners)) {
       SpawnerData data = spawnerCache.get(spawnerId);
       if (data == null) {
@@ -829,20 +821,21 @@ public class SpawnersPlugin extends JavaPlugin {
         continue;
       }
 
-      if (!data.isDirty()) {
-        dirtySpawners.remove(spawnerId);
-        continue;
-      }
+      synchronized (data) {
+        if (data.isRemoved() || !data.isDirty()) {
+          dirtySpawners.remove(spawnerId);
+          continue;
+        }
 
-      if (!includeQueued && !data.shouldQueuePersistence()) {
-        continue;
-      }
+        if (!includeQueued && !data.shouldQueuePersistence()) {
+          continue;
+        }
 
-      SpawnerRecord snapshot = data.snapshot();
-      data.markQueuedForPersistence(snapshot.version());
-      snapshots.add(snapshot);
+        SpawnerRecord snapshot = data.snapshot();
+        data.markQueuedForPersistence(snapshot.version());
+        sink.accept(snapshot);
+      }
     }
-    return snapshots;
   }
 
   private void refreshOpenSessionsFromConfig() {
@@ -856,15 +849,12 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   private void unindexGuiSession(UUID playerId, GUISession session) {
-    Set<UUID> viewers = guiSessionsBySpawner.get(session.getSpawnerId());
-    if (viewers == null) {
-      return;
-    }
-
-    viewers.remove(playerId);
-    if (viewers.isEmpty()) {
-      guiSessionsBySpawner.remove(session.getSpawnerId());
-    }
+    guiSessionsBySpawner.computeIfPresent(
+        session.getSpawnerId(),
+        (key, viewers) -> {
+          viewers.remove(playerId);
+          return viewers.isEmpty() ? null : viewers;
+        });
   }
 
   private long addSaturated(long base, long delta) {

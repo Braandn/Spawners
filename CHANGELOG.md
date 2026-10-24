@@ -2,6 +2,7 @@
 
 ## [1.0.3] - Unreleased
 
+- Added Folia support.
 - Added versioned `config.yml` migration.
 
 ## [1.0.2] - 2026-04-04

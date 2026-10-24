@@ -12,6 +12,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 
 public class ChunksLoading implements Listener {
 
@@ -22,8 +23,8 @@ public class ChunksLoading implements Listener {
     List<SpawnerData> spawnersInChunk =
         plugin.getSpawnersInChunk(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
 
+    plugin.startChunkTicker(chunk.getWorld(), chunk.getX(), chunk.getZ());
     for (SpawnerData data : spawnersInChunk) {
-      plugin.startTicker(data);
       syncPlacedSpawnerPdc(chunk, data);
     }
   }
@@ -35,10 +36,15 @@ public class ChunksLoading implements Listener {
     List<SpawnerData> spawnersInChunk =
         plugin.getSpawnersInChunk(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
 
+    plugin.stopChunkTicker(chunk.getWorld().getName(), chunk.getX(), chunk.getZ());
     for (SpawnerData data : spawnersInChunk) {
-      plugin.stopTicker(data.getSpawnerId());
       plugin.flushSpawner(data);
     }
+  }
+
+  @EventHandler
+  public void worldUnload(WorldUnloadEvent event) {
+    SpawnersPlugin.getInstance().stopWorldTickers(event.getWorld().getName());
   }
 
   private void syncPlacedSpawnerPdc(Chunk chunk, SpawnerData data) {

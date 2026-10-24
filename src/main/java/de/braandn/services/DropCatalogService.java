@@ -20,20 +20,24 @@ public class DropCatalogService {
 
   private final SpawnersPlugin plugin;
   private final File file;
-  private final Map<String, List<ConfiguredDrop>> configuredDrops;
+  private volatile Map<String, List<ConfiguredDrop>> configuredDrops;
 
   public DropCatalogService(SpawnersPlugin plugin) {
     this.plugin = plugin;
     this.file = new File(plugin.getDataFolder(), "drops.yml");
-    this.configuredDrops = new HashMap<>();
+    this.configuredDrops = Map.of();
   }
 
   public void load() {
-    configuredDrops.clear();
+    configuredDrops = Map.copyOf(readConfiguredDrops());
+  }
+
+  private Map<String, List<ConfiguredDrop>> readConfiguredDrops() {
+    Map<String, List<ConfiguredDrop>> loaded = new HashMap<>();
 
     if (!file.exists()) {
       plugin.getLogger().warning("drops.yml is missing; using emergency fallback drops.");
-      return;
+      return loaded;
     }
 
     YamlConfiguration yaml = new YamlConfiguration();
@@ -42,7 +46,7 @@ public class DropCatalogService {
     } catch (IOException | InvalidConfigurationException ex) {
       plugin.getLogger().warning("Could not load drops.yml; using emergency fallback drops.");
       ex.printStackTrace();
-      return;
+      return loaded;
     }
 
     ConfigurationSection root = yaml.getConfigurationSection("drops");
@@ -60,7 +64,7 @@ public class DropCatalogService {
       }
 
       if (entries.isEmpty()) {
-        configuredDrops.put(normalizedType, List.of());
+        loaded.put(normalizedType, List.of());
         continue;
       }
 
@@ -78,18 +82,20 @@ public class DropCatalogService {
       }
 
       if (!parsed.isEmpty()) {
-        configuredDrops.put(normalizedType, List.copyOf(parsed));
+        loaded.put(normalizedType, List.copyOf(parsed));
       }
     }
+    return loaded;
   }
 
   public Collection<ItemStack> generateDrops(String spawnerType, ThreadLocalRandom random) {
     String normalizedType = SpawnerTypes.canonicalType(spawnerType);
-    if (!configuredDrops.containsKey(normalizedType)) {
+    Map<String, List<ConfiguredDrop>> catalog = configuredDrops;
+    if (!catalog.containsKey(normalizedType)) {
       return null;
     }
 
-    List<ConfiguredDrop> entries = configuredDrops.get(normalizedType);
+    List<ConfiguredDrop> entries = catalog.get(normalizedType);
     if (entries == null || entries.isEmpty()) {
       return List.of();
     }

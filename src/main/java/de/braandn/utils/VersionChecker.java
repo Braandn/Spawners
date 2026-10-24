@@ -7,6 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.TimeUnit;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -23,21 +24,22 @@ public class VersionChecker {
   private static final String API_URL =
       "https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest";
 
-  private static final long CHECK_INTERVAL_TICKS = 20L * 60 * 60 * 24;
+  private static final long CHECK_INTERVAL_HOURS = 24L;
 
   private final SpawnersPlugin plugin;
 
-  private String latestVersion = null;
-  private String downloadUrl = null;
-  private boolean updateAvailable = false;
+  private volatile UpdateInfo availableUpdate = null;
+
+  private record UpdateInfo(String version, String downloadUrl) {}
 
   public VersionChecker(SpawnersPlugin plugin) {
     this.plugin = plugin;
   }
 
   public void start() {
-    Bukkit.getScheduler()
-        .runTaskTimerAsynchronously(plugin, this::checkForUpdate, 0L, CHECK_INTERVAL_TICKS);
+    Bukkit.getAsyncScheduler()
+        .runAtFixedRate(
+            plugin, task -> checkForUpdate(), 0L, CHECK_INTERVAL_HOURS, TimeUnit.HOURS);
   }
 
   private void checkForUpdate() {
@@ -73,11 +75,10 @@ public class VersionChecker {
         return;
       }
 
-      latestVersion = tagName.startsWith("v") ? tagName.substring(1) : tagName;
-      downloadUrl = htmlUrl;
-
+      String latestVersion = tagName.startsWith("v") ? tagName.substring(1) : tagName;
       String currentVersion = plugin.getPluginMeta().getVersion();
-      updateAvailable = isNewer(latestVersion, currentVersion);
+      boolean updateAvailable = isNewer(latestVersion, currentVersion);
+      availableUpdate = updateAvailable ? new UpdateInfo(latestVersion, htmlUrl) : null;
 
       if (updateAvailable) {
         plugin
@@ -88,7 +89,7 @@ public class VersionChecker {
                     + " (current: "
                     + currentVersion
                     + ") -> "
-                    + downloadUrl);
+                    + htmlUrl);
       } else {
         plugin.getLogger().info("Plugin is up to date (" + currentVersion + ").");
       }
@@ -99,18 +100,20 @@ public class VersionChecker {
   }
 
   public void notifyIfOutdated(Player player) {
-    if (!updateAvailable || !player.isOp()) return;
+    UpdateInfo update = availableUpdate;
+    if (update == null || !player.isOp()) return;
 
-    player.sendMessage(
+    Component message =
         Component.text("[" + plugin.getName() + "] ", NamedTextColor.WHITE)
             .append(Component.text("Update available: ", NamedTextColor.GREEN))
             .append(Component.text(plugin.getPluginMeta().getVersion(), NamedTextColor.RED))
             .append(Component.text(" » ", NamedTextColor.WHITE))
-            .append(Component.text(latestVersion, NamedTextColor.GREEN))
+            .append(Component.text(update.version(), NamedTextColor.GREEN))
             .append(Component.text(" - ", NamedTextColor.WHITE))
             .append(
                 Component.text("[Download]", NamedTextColor.AQUA, TextDecoration.UNDERLINED)
-                    .clickEvent(ClickEvent.openUrl(downloadUrl))));
+                    .clickEvent(ClickEvent.openUrl(update.downloadUrl())));
+    player.getScheduler().run(plugin, task -> player.sendMessage(message), null);
   }
 
   private boolean isNewer(String candidate, String current) {

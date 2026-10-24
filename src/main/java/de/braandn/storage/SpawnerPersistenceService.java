@@ -15,7 +15,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.bukkit.Bukkit;
 
 public final class SpawnerPersistenceService {
 
@@ -59,28 +58,6 @@ public final class SpawnerPersistenceService {
       }
       pendingDeletes.remove(record.spawnerId());
       pendingUpserts.put(record.spawnerId(), record);
-      scheduleDrainLocked();
-    }
-  }
-
-  public void queueUpserts(Collection<SpawnerRecord> records) {
-    if (records == null || records.isEmpty()) {
-      return;
-    }
-
-    synchronized (bufferLock) {
-      if (closed) {
-        return;
-      }
-
-      for (SpawnerRecord record : records) {
-        if (record == null) {
-          continue;
-        }
-        pendingDeletes.remove(record.spawnerId());
-        pendingUpserts.put(record.spawnerId(), record);
-      }
-
       scheduleDrainLocked();
     }
   }
@@ -156,7 +133,9 @@ public final class SpawnerPersistenceService {
         }
         if (!batch.upserts().isEmpty()) {
           DatabaseStorage.upsertSpawners(conn, batch.upserts());
-          acknowledgeWrites(batch.upserts());
+          for (SpawnerRecord record : batch.upserts()) {
+            plugin.markPersisted(record.spawnerId(), record.version());
+          }
         }
       } catch (Exception ex) {
         requeue(batch);
@@ -218,21 +197,6 @@ public final class SpawnerPersistenceService {
       }
     }
     return connection;
-  }
-
-  private void acknowledgeWrites(List<SpawnerRecord> records) {
-    if (!plugin.isEnabled() || records.isEmpty()) {
-      return;
-    }
-
-    Bukkit.getScheduler()
-        .runTask(
-            plugin,
-            () -> {
-              for (SpawnerRecord record : records) {
-                plugin.markPersisted(record.spawnerId(), record.version());
-              }
-            });
   }
 
   private void closeConnection() {

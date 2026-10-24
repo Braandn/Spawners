@@ -71,10 +71,11 @@ public class SpawnerPlace implements Listener {
       return;
     }
 
-    Bukkit.getScheduler()
-        .runTask(
+    Bukkit.getRegionScheduler()
+        .runDelayed(
             plugin,
-            () -> {
+            block.getLocation(),
+            task -> {
               if (block.getType() != Material.SPAWNER) {
                 return;
               }
@@ -87,8 +88,9 @@ public class SpawnerPlace implements Listener {
                 spawner.update(true);
               } catch (IllegalArgumentException ignored) {
               }
-            });
+            },
+            1L);
 
-    plugin.startTicker(data);
+    plugin.startChunkTicker(block.getWorld(), chunkX, chunkZ);
   }
 }

@@ -3,6 +3,7 @@ main: de.braandn.SpawnersPlugin
 version: '${project.version}'
 authors: [braandn]
 api-version: "1.21"
+folia-supported: true
 commands:
   majesticspawners:
     description: MajesticSpawners administration commands.

@@ -2,7 +2,6 @@ package de.braandn.utils;
 
 import de.braandn.storage.SpawnerRecord;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import org.bukkit.inventory.ItemStack;
 
@@ -24,11 +23,11 @@ public class SpawnerData {
   private int totalItemCount;
 
   private transient boolean dirty;
+  private transient boolean removed;
   private transient Runnable dirtyListener;
   private transient long mutationVersion;
   private transient long persistedVersion;
   private transient long queuedPersistVersion;
-  private transient long lastProcessingTick;
 
   public SpawnerData(
       String spawnerId,
@@ -60,8 +59,9 @@ public class SpawnerData {
     this.mutationVersion = 0L;
     this.persistedVersion = 0L;
     this.queuedPersistVersion = -1L;
-    this.lastProcessingTick = 0L;
   }
+
+  public record Payout(int amount, List<ItemStack> items, long experience, boolean removed) {}
 
   public static String buildId(String world, int x, int y, int z) {
     return world + ":" + x + ":" + y + ":" + z;
@@ -95,53 +95,53 @@ public class SpawnerData {
     return blockZ;
   }
 
-  public String getOwnerUuid() {
+  public synchronized String getOwnerUuid() {
     return ownerUuid;
   }
 
-  public String getSpawnerType() {
+  public synchronized String getSpawnerType() {
     return spawnerType;
   }
 
-  public int getAmount() {
+  public synchronized int getAmount() {
     return amount;
   }
 
-  public long getExperience() {
+  public synchronized long getExperience() {
     return experience;
   }
 
-  public List<ItemStack> getInventory() {
-    return Collections.unmodifiableList(inventory);
+  public synchronized List<ItemStack> getInventory() {
+    return List.copyOf(inventory);
   }
 
-  public void setOwnerUuid(String ownerUuid) {
+  public synchronized void setOwnerUuid(String ownerUuid) {
     this.ownerUuid = ownerUuid;
     markDirtyInternal();
   }
 
-  public void setSpawnerType(String spawnerType) {
+  public synchronized void setSpawnerType(String spawnerType) {
     this.spawnerType = spawnerType;
     markDirtyInternal();
   }
 
-  public void setAmount(int amount) {
+  public synchronized void setAmount(int amount) {
     this.amount = amount;
     markDirtyInternal();
   }
 
-  public void setExperience(long experience) {
+  public synchronized void setExperience(long experience) {
     this.experience = experience;
     markDirtyInternal();
   }
 
-  public void setInventory(List<ItemStack> inventory) {
+  public synchronized void setInventory(List<ItemStack> inventory) {
     this.inventory = sanitizeInventory(inventory);
     this.totalItemCount = computeTotalItemCount(this.inventory);
     markDirtyInternal();
   }
 
-  public void clearInventory() {
+  public synchronized void clearInventory() {
     if (inventory.isEmpty()) {
       return;
     }
@@ -151,25 +151,84 @@ public class SpawnerData {
     markDirtyInternal();
   }
 
-  public boolean isDirty() {
-    return dirty;
+  public synchronized boolean isRemoved() {
+    return removed;
   }
 
-  public void setDirtyListener(Runnable dirtyListener) {
-    this.dirtyListener = dirtyListener;
+  public synchronized void markRemoved() {
+    removed = true;
   }
 
-  public void markDirty() {
+  public synchronized void addExperience(long delta) {
+    if (removed || delta <= 0) {
+      return;
+    }
+    experience = Long.MAX_VALUE - experience < delta ? Long.MAX_VALUE : experience + delta;
     markDirtyInternal();
   }
 
-  public void clearDirty() {
+  /**
+   * Takes one spawner from the stack. Returns null when this spawner was already removed. When the
+   * last spawner is taken, the stored items and experience are paid out and the data is marked
+   * removed.
+   */
+  public synchronized Payout takeOne() {
+    if (removed) {
+      return null;
+    }
+    if (amount > 1) {
+      setAmount(amount - 1);
+      return new Payout(1, List.of(), 0L, false);
+    }
+    return takeAll();
+  }
+
+  /**
+   * Takes the whole stack with its stored items and experience and marks the data removed. Returns
+   * null when this spawner was already removed.
+   */
+  public synchronized Payout takeAll() {
+    if (removed) {
+      return null;
+    }
+    removed = true;
+    Payout payout = new Payout(Math.max(1, amount), List.copyOf(inventory), experience, true);
+    clearInventory();
+    setExperience(0L);
+    return payout;
+  }
+
+  /** Adds up to {@code requested} spawners without exceeding {@code max}; returns the amount added. */
+  public synchronized int tryAddAmount(int requested, int max) {
+    if (removed) {
+      return 0;
+    }
+    int added = Math.min(Math.max(0, requested), Math.max(0, max - Math.max(0, amount)));
+    if (added > 0) {
+      setAmount(amount + added);
+    }
+    return added;
+  }
+
+  public synchronized boolean isDirty() {
+    return dirty;
+  }
+
+  public synchronized void setDirtyListener(Runnable dirtyListener) {
+    this.dirtyListener = dirtyListener;
+  }
+
+  public synchronized void markDirty() {
+    markDirtyInternal();
+  }
+
+  public synchronized void clearDirty() {
     persistedVersion = mutationVersion;
     queuedPersistVersion = persistedVersion;
     dirty = false;
   }
 
-  public void markPersisted(long version) {
+  public synchronized void markPersisted(long version) {
     persistedVersion = Math.max(persistedVersion, version);
     if (mutationVersion <= persistedVersion) {
       dirty = false;
@@ -179,32 +238,24 @@ public class SpawnerData {
     }
   }
 
-  public boolean shouldQueuePersistence() {
+  public synchronized boolean shouldQueuePersistence() {
     return dirty && queuedPersistVersion < mutationVersion;
   }
 
-  public void markQueuedForPersistence(long version) {
+  public synchronized void markQueuedForPersistence(long version) {
     queuedPersistVersion = Math.max(queuedPersistVersion, version);
   }
 
-  public long getMutationVersion() {
+  public synchronized long getMutationVersion() {
     return mutationVersion;
   }
 
-  public long getLastProcessingTick() {
-    return lastProcessingTick;
-  }
-
-  public void setLastProcessingTick(long lastProcessingTick) {
-    this.lastProcessingTick = Math.max(0L, lastProcessingTick);
-  }
-
-  public int getTotalItemCount() {
+  public synchronized int getTotalItemCount() {
     return totalItemCount;
   }
 
-  public int addDrops(List<ItemStack> drops, int maxItems) {
-    if (drops == null || drops.isEmpty()) {
+  public synchronized int addDrops(List<ItemStack> drops, int maxItems) {
+    if (removed || drops == null || drops.isEmpty()) {
       return 0;
     }
 
@@ -220,7 +271,8 @@ public class SpawnerData {
 
       int remaining = drop.getAmount();
 
-      for (ItemStack existing : inventory) {
+      for (int i = 0; i < inventory.size(); i++) {
+        ItemStack existing = inventory.get(i);
         if (remaining <= 0) {
           break;
         }
@@ -247,7 +299,9 @@ public class SpawnerData {
           continue;
         }
 
-        existing.setAmount(existing.getAmount() + add);
+        ItemStack merged = existing.clone();
+        merged.setAmount(existing.getAmount() + add);
+        inventory.set(i, merged);
         currentTotal += add;
         remaining -= add;
         addedAny = true;
@@ -279,11 +333,11 @@ public class SpawnerData {
     return overflow;
   }
 
-  public SpawnerRecord snapshot() {
+  public synchronized SpawnerRecord snapshot() {
     return SpawnerRecord.fromData(this);
   }
 
-  private void markDirtyInternal() {
+  private synchronized void markDirtyInternal() {
     dirty = true;
     mutationVersion++;
     if (dirtyListener != null) {

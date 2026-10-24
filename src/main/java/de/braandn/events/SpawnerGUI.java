@@ -120,39 +120,49 @@ public class SpawnerGUI implements Listener {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
 
     for (UUID viewerId : plugin.getGuiViewers(data.getSpawnerId())) {
-      GUISession session = plugin.getGuiSession(viewerId);
-      if (session == null) {
-        plugin.clearGuiSession(viewerId);
-        continue;
-      }
-
       Player player = Bukkit.getPlayer(viewerId);
       if (player == null) {
         plugin.clearGuiSession(viewerId);
         continue;
       }
-      if (player.getOpenInventory() == null
-          || player.getOpenInventory().getTopInventory() != session.getInventory()) {
-        plugin.clearGuiSession(viewerId);
-        continue;
-      }
 
-      switch (session.getType()) {
-        case MAIN -> renderMainInventory(session.getInventory(), data);
-        case STORAGE -> {
-          int normalizedPage = normalizeStoragePage(data, session.getPage());
-          String normalizedSelection = normalizeStorageSelection(session.getSelectedStorageFilter());
-          session.setPage(normalizedPage);
-          session.setSelectedStorageFilter(normalizedSelection);
-          renderStorageInventory(
-              session.getInventory(), data, normalizedPage, normalizedSelection);
-        }
-        case STACK -> renderStackInventory(session.getInventory(), data);
-        case CONFIRM ->
-            renderConfirmInventory(session.getInventory(), data, session.getPendingAmount());
+      if (Bukkit.isOwnedByCurrentRegion(player)) {
+        refreshViewer(plugin, player, data);
+      } else {
+        player.getScheduler().run(plugin, task -> refreshViewer(plugin, player, data), null);
       }
-      player.updateInventory();
     }
+  }
+
+  private static void refreshViewer(SpawnersPlugin plugin, Player player, SpawnerData data) {
+    UUID viewerId = player.getUniqueId();
+    GUISession session = plugin.getGuiSession(viewerId);
+    if (session == null || !session.getSpawnerId().equals(data.getSpawnerId())) {
+      return;
+    }
+    if (player.getOpenInventory().getTopInventory() != session.getInventory()) {
+      plugin.clearGuiSession(viewerId);
+      return;
+    }
+
+    switch (session.getType()) {
+      case MAIN -> renderMainInventory(session.getInventory(), data);
+      case STORAGE -> {
+        if (session.isStorageSyncPending()) {
+          syncStoragePage(session, data);
+          session.setStorageSyncPending(false);
+        }
+        int normalizedPage = normalizeStoragePage(data, session.getPage());
+        String normalizedSelection = normalizeStorageSelection(session.getSelectedStorageFilter());
+        session.setPage(normalizedPage);
+        session.setSelectedStorageFilter(normalizedSelection);
+        renderStorageInventory(session.getInventory(), data, normalizedPage, normalizedSelection);
+      }
+      case STACK -> renderStackInventory(session.getInventory(), data);
+      case CONFIRM ->
+          renderConfirmInventory(session.getInventory(), data, session.getPendingAmount());
+    }
+    player.updateInventory();
   }
 
   @EventHandler(priority = EventPriority.HIGH)
@@ -179,6 +189,11 @@ public class SpawnerGUI implements Listener {
 
     SpawnerData data = plugin.getSpawnerCache().get(session.getSpawnerId());
     if (data == null) {
+      player.closeInventory();
+      return;
+    }
+    if (data.isRemoved()) {
+      e.setCancelled(true);
       player.closeInventory();
       return;
     }
@@ -243,6 +258,7 @@ public class SpawnerGUI implements Listener {
       if (data != null) {
         syncStoragePage(session, data);
       }
+      session.setStorageSyncPending(false);
     }
     if (e.getInventory() == session.getInventory()) {
       plugin.clearGuiSession(player.getUniqueId());
@@ -381,10 +397,13 @@ public class SpawnerGUI implements Listener {
   }
 
   private void collectXp(Player player, SpawnerData data) {
-    long xp = data.getExperience();
-    if (xp <= 0) return;
+    long xp;
+    synchronized (data) {
+      xp = data.getExperience();
+      if (xp <= 0) return;
+      data.setExperience(0);
+    }
     spawnXpOrbsAtPlayer(player, xp);
-    data.setExperience(0);
     refreshOpenSessions(data);
 
     SpawnerItem.sendConfiguredMessage(
@@ -392,54 +411,66 @@ public class SpawnerGUI implements Listener {
   }
 
   private void collectItems(Player player, SpawnerData data, String selectedFilter) {
-    FilteredInventory filteredInventory = splitInventoryBySelection(data, selectedFilter);
-    if (filteredInventory.selectedItems().isEmpty()) {
-      return;
-    }
-
-    List<ItemStack> remaining = new ArrayList<>(filteredInventory.remainingItems());
-    for (ItemStack item : filteredInventory.selectedItems()) {
-      if (item == null) {
-        continue;
+    synchronized (data) {
+      FilteredInventory filteredInventory = splitInventoryBySelection(data, selectedFilter);
+      if (filteredInventory.selectedItems().isEmpty()) {
+        return;
       }
-      Map<Integer, ItemStack> leftover = player.getInventory().addItem(item.clone());
-      if (!leftover.isEmpty()) {
-        remaining.addAll(leftover.values());
-      }
-    }
 
-    data.setInventory(remaining);
+      List<ItemStack> remaining = new ArrayList<>(filteredInventory.remainingItems());
+      for (ItemStack item : filteredInventory.selectedItems()) {
+        if (item == null) {
+          continue;
+        }
+        Map<Integer, ItemStack> leftover = player.getInventory().addItem(item.clone());
+        if (!leftover.isEmpty()) {
+          remaining.addAll(leftover.values());
+        }
+      }
+
+      data.setInventory(remaining);
+    }
     refreshOpenSessions(data);
   }
 
   private void dropItems(Player player, SpawnerData data, String selectedFilter) {
-    FilteredInventory filteredInventory = splitInventoryBySelection(data, selectedFilter);
-    if (filteredInventory.selectedItems().isEmpty()) {
-      return;
-    }
+    synchronized (data) {
+      FilteredInventory filteredInventory = splitInventoryBySelection(data, selectedFilter);
+      if (filteredInventory.selectedItems().isEmpty()) {
+        return;
+      }
 
-    for (ItemStack item : filteredInventory.selectedItems()) {
-      if (item == null) continue;
-      dropLikePlayerThrow(player, item);
+      for (ItemStack item : filteredInventory.selectedItems()) {
+        if (item == null) continue;
+        dropLikePlayerThrow(player, item);
+      }
+      data.setInventory(filteredInventory.remainingItems());
     }
-    data.setInventory(filteredInventory.remainingItems());
     refreshOpenSessions(data);
   }
 
   private boolean handleTake(Player player, SpawnerData data, SpawnersPlugin plugin) {
+    if (!isOwnedBySpawnerRegion(data)) {
+      player.closeInventory();
+      return true;
+    }
+
+    SpawnerData.Payout payout = data.takeOne();
+    if (payout == null) {
+      player.closeInventory();
+      return true;
+    }
+
     ItemStack spawnerItem = SpawnerItem.buildSpawnerItem(data.getSpawnerType(), 1);
     Map<Integer, ItemStack> leftover = player.getInventory().addItem(spawnerItem);
     if (!leftover.isEmpty()) {
       leftover.values().forEach(it -> dropLikePlayerThrow(player, it));
     }
 
-    int newAmount = data.getAmount() - 1;
-    if (newAmount <= 0) {
+    if (payout.removed()) {
       player.closeInventory();
-      dropStoredLootAndXp(data);
-      removeSpawnerBlockAndData(data, plugin);
+      releaseSpawner(data, payout, plugin);
     } else {
-      data.setAmount(newAmount);
       updatePlacedAmount(data);
       refreshOpenSessions(data);
     }
@@ -448,11 +479,22 @@ public class SpawnerGUI implements Listener {
         player,
         "messages.spawner-taken",
         msg -> msg.replace("%type%", SpawnerItem.formatType(data.getSpawnerType())));
-    return newAmount <= 0;
+    return payout.removed();
   }
 
   private void handleTakeAll(Player player, SpawnerData data, SpawnersPlugin plugin) {
-    int packedAmount = Math.max(1, data.getAmount());
+    if (!isOwnedBySpawnerRegion(data)) {
+      player.closeInventory();
+      return;
+    }
+
+    SpawnerData.Payout payout = data.takeAll();
+    if (payout == null) {
+      player.closeInventory();
+      return;
+    }
+
+    int packedAmount = payout.amount();
     ItemStack packed = SpawnerItem.buildSpawnerItem(data.getSpawnerType(), packedAmount);
     Map<Integer, ItemStack> leftover = player.getInventory().addItem(packed);
     if (!leftover.isEmpty()) {
@@ -460,8 +502,7 @@ public class SpawnerGUI implements Listener {
     }
 
     player.closeInventory();
-    dropStoredLootAndXp(data);
-    removeSpawnerBlockAndData(data, plugin);
+    releaseSpawner(data, payout, plugin);
 
     SpawnerItem.sendConfiguredMessage(
         player,
@@ -485,13 +526,12 @@ public class SpawnerGUI implements Listener {
     }
 
     int handAmount = SpawnerItem.getSpawnerAmount(hand);
-    int addableAmount = getAddableSpawnerAmount(data, handAmount);
+    int addableAmount = data.tryAddAmount(handAmount, plugin.getMaxSpawnerStack());
     if (addableAmount <= 0) {
       return false;
     }
 
     consumeSpawnerFromHand(player, hand, handType, handAmount, addableAmount);
-    data.setAmount(data.getAmount() + addableAmount);
     updatePlacedAmount(data);
     refreshOpenSessions(data);
 
@@ -536,9 +576,25 @@ public class SpawnerGUI implements Listener {
     overflow.values().forEach(item -> dropLikePlayerThrow(player, item));
   }
 
-  private void removeSpawnerBlockAndData(SpawnerData data, SpawnersPlugin plugin) {
+  private boolean isOwnedBySpawnerRegion(SpawnerData data) {
+    World world = Bukkit.getWorld(data.getWorld());
+    return world == null || Bukkit.isOwnedByCurrentRegion(world, data.getChunkX(), data.getChunkZ());
+  }
+
+  private void releaseSpawner(SpawnerData data, SpawnerData.Payout payout, SpawnersPlugin plugin) {
     World world = Bukkit.getWorld(data.getWorld());
     if (world != null) {
+      Location loc =
+          new Location(world, data.getBlockX() + 0.5, data.getBlockY() + 0.5, data.getBlockZ() + 0.5);
+      for (ItemStack item : payout.items()) {
+        if (item != null) world.dropItemNaturally(loc, item);
+      }
+      if (payout.experience() > 0) {
+        world.spawn(
+            loc,
+            ExperienceOrb.class,
+            orb -> orb.setExperience((int) Math.min(payout.experience(), Integer.MAX_VALUE)));
+      }
       world.getBlockAt(data.getBlockX(), data.getBlockY(), data.getBlockZ()).setType(Material.AIR);
     }
     plugin.unregisterSpawner(data.getSpawnerId());
@@ -547,30 +603,16 @@ public class SpawnerGUI implements Listener {
   private void updatePlacedAmount(SpawnerData data) {
     World world = Bukkit.getWorld(data.getWorld());
     if (world == null) return;
-    SpawnerItem.updatePlacedSpawnerAmount(
-        world.getBlockAt(data.getBlockX(), data.getBlockY(), data.getBlockZ()), data.getAmount());
-  }
-
-  private void dropStoredLootAndXp(SpawnerData data) {
-    World world = Bukkit.getWorld(data.getWorld());
-    if (world == null) return;
-    Location loc =
-        new Location(world, data.getBlockX() + 0.5, data.getBlockY() + 0.5, data.getBlockZ() + 0.5);
-
-    for (ItemStack item : new ArrayList<>(data.getInventory())) {
-      if (item != null) world.dropItemNaturally(loc, item);
-    }
-    data.clearInventory();
-
-    long xp = data.getExperience();
-    if (xp > 0) {
-      world.spawn(
-          loc,
-          ExperienceOrb.class,
-          orb -> orb.setExperience((int) Math.min(xp, Integer.MAX_VALUE)));
-    }
-
-    data.setExperience(0L);
+    Bukkit.getRegionScheduler()
+        .execute(
+            SpawnersPlugin.getInstance(),
+            world,
+            data.getChunkX(),
+            data.getChunkZ(),
+            () ->
+                SpawnerItem.updatePlacedSpawnerAmount(
+                    world.getBlockAt(data.getBlockX(), data.getBlockY(), data.getBlockZ()),
+                    data.getAmount()));
   }
 
   private void spawnXpOrbsAtPlayer(Player player, long totalXp) {
@@ -633,46 +675,52 @@ public class SpawnerGUI implements Listener {
 
   private void scheduleStorageSync(Player player, GUISession expectedSession) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    Bukkit.getScheduler()
-        .runTask(
+    expectedSession.setStorageSyncPending(true);
+    player
+        .getScheduler()
+        .run(
             plugin,
-            () -> {
+            task -> {
+              expectedSession.setStorageSyncPending(false);
               GUISession current = plugin.getGuiSession(player.getUniqueId());
               if (current == null || current != expectedSession) return;
               if (current.getType() != GUISession.Type.STORAGE) return;
               SpawnerData data = plugin.getSpawnerCache().get(current.getSpawnerId());
               if (data == null) return;
               syncStoragePage(current, data);
-            });
+            },
+            null);
   }
 
-  private void syncStoragePage(GUISession session, SpawnerData data) {
+  private static void syncStoragePage(GUISession session, SpawnerData data) {
     if (session.getType() != GUISession.Type.STORAGE) return;
 
     int start = Math.max(0, session.getPage() * 45);
-    List<ItemStack> current = data.getInventory();
-    int prefixEnd = Math.min(start, current.size());
-    int suffixStart = Math.min(start + 45, current.size());
+    synchronized (data) {
+      List<ItemStack> current = data.getInventory();
+      int prefixEnd = Math.min(start, current.size());
+      int suffixStart = Math.min(start + 45, current.size());
 
-    List<ItemStack> rebuilt = new ArrayList<>(current.size() + 45);
-    for (int i = 0; i < prefixEnd; i++) {
-      ItemStack item = current.get(i);
-      if (item != null && !item.getType().isAir()) rebuilt.add(item.clone());
-    }
-
-    for (int slot = 0; slot < 45; slot++) {
-      ItemStack item = session.getInventory().getItem(slot);
-      if (item != null && !item.getType().isAir()) {
-        rebuilt.add(item.clone());
+      List<ItemStack> rebuilt = new ArrayList<>(current.size() + 45);
+      for (int i = 0; i < prefixEnd; i++) {
+        ItemStack item = current.get(i);
+        if (item != null && !item.getType().isAir()) rebuilt.add(item.clone());
       }
-    }
 
-    for (int i = suffixStart; i < current.size(); i++) {
-      ItemStack item = current.get(i);
-      if (item != null && !item.getType().isAir()) rebuilt.add(item.clone());
-    }
+      for (int slot = 0; slot < 45; slot++) {
+        ItemStack item = session.getInventory().getItem(slot);
+        if (item != null && !item.getType().isAir()) {
+          rebuilt.add(item.clone());
+        }
+      }
 
-    data.setInventory(rebuilt);
+      for (int i = suffixStart; i < current.size(); i++) {
+        ItemStack item = current.get(i);
+        if (item != null && !item.getType().isAir()) rebuilt.add(item.clone());
+      }
+
+      data.setInventory(rebuilt);
+    }
   }
 
   private boolean canModify(GUISession session, SpawnersPlugin plugin) {

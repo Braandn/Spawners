@@ -21,8 +21,9 @@ public record SpawnerRecord(
     List<ItemStack> inventory) {
 
   public static SpawnerRecord fromData(SpawnerData data) {
-    List<ItemStack> inventoryCopy = new ArrayList<>(data.getInventory().size());
-    for (ItemStack item : data.getInventory()) {
+    List<ItemStack> stored = data.getInventory();
+    List<ItemStack> inventoryCopy = new ArrayList<>(stored.size());
+    for (ItemStack item : stored) {
       if (item != null) {
         inventoryCopy.add(item.clone());
       }

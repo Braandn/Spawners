@@ -30,13 +30,13 @@ import org.bukkit.inventory.ShapedRecipe;
 public class SpawnerRecipeService implements Listener {
 
   private final SpawnersPlugin plugin;
-  private final Map<NamespacedKey, ConfiguredRecipe> configuredRecipes;
+  private volatile Map<NamespacedKey, ConfiguredRecipe> configuredRecipes;
   private final Set<NamespacedKey> registeredRecipeKeys;
-  private BaseInputMode baseInputMode;
+  private volatile BaseInputMode baseInputMode;
 
   public SpawnerRecipeService(SpawnersPlugin plugin) {
     this.plugin = plugin;
-    this.configuredRecipes = new LinkedHashMap<>();
+    this.configuredRecipes = Map.of();
     this.registeredRecipeKeys = ConcurrentHashMap.newKeySet();
     this.baseInputMode = BaseInputMode.VANILLA_OR_SINGLE_CUSTOM;
   }
@@ -46,8 +46,13 @@ public class SpawnerRecipeService implements Listener {
       Bukkit.removeRecipe(key);
     }
     registeredRecipeKeys.clear();
-    configuredRecipes.clear();
 
+    Map<NamespacedKey, ConfiguredRecipe> loaded = new LinkedHashMap<>();
+    loadConfiguredRecipes(loaded);
+    configuredRecipes = Map.copyOf(loaded);
+  }
+
+  private void loadConfiguredRecipes(Map<NamespacedKey, ConfiguredRecipe> loaded) {
     ConfigurationSection section = plugin.getConfig().getConfigurationSection("recipes.type-change");
     if (section == null || !section.getBoolean("enabled", true)) {
       return;
@@ -65,7 +70,7 @@ public class SpawnerRecipeService implements Listener {
 
         ConfiguredRecipe recipe = parseRecipe("type_change_override_" + key, recipeSection, false);
         if (recipe != null) {
-          registerRecipe(recipe);
+          registerRecipe(recipe, loaded);
         }
       }
     }
@@ -74,7 +79,7 @@ public class SpawnerRecipeService implements Listener {
     if (main != null && main.getBoolean("enabled", true)) {
       ConfiguredRecipe recipe = parseRecipe("type_change_main", main, true);
       if (recipe != null) {
-        registerRecipe(recipe);
+        registerRecipe(recipe, loaded);
       }
     }
   }
@@ -118,20 +123,23 @@ public class SpawnerRecipeService implements Listener {
     }
 
     if (event.getWhoClicked() instanceof Player player) {
-      Bukkit.getScheduler()
-          .runTask(
+      player
+          .getScheduler()
+          .run(
               plugin,
-              () -> {
+              task -> {
                 if (player.getOpenInventory().getTopInventory() instanceof CraftingInventory updated) {
                   ValidationResult refreshed = validateRecipe(recipe, updated);
                   updated.setResult(
                       refreshed.valid() ? SpawnerItem.buildSpawnerItem(refreshed.resultType(), 1) : null);
                 }
-              });
+              },
+              null);
     }
   }
 
-  private void registerRecipe(ConfiguredRecipe configuredRecipe) {
+  private void registerRecipe(
+      ConfiguredRecipe configuredRecipe, Map<NamespacedKey, ConfiguredRecipe> loaded) {
     Bukkit.removeRecipe(configuredRecipe.key());
 
     ShapedRecipe recipe =
@@ -151,7 +159,7 @@ public class SpawnerRecipeService implements Listener {
     }
 
     Bukkit.addRecipe(recipe);
-    configuredRecipes.put(configuredRecipe.key(), configuredRecipe);
+    loaded.put(configuredRecipe.key(), configuredRecipe);
     registeredRecipeKeys.add(configuredRecipe.key());
   }
 

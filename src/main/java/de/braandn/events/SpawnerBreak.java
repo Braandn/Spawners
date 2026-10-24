@@ -3,7 +3,6 @@ package de.braandn.events;
 import de.braandn.SpawnersPlugin;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
-import java.util.List;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -46,6 +45,14 @@ public class SpawnerBreak implements Listener {
     String spawnerId =
         SpawnerData.buildId(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     SpawnerData data = plugin.getSpawnerCache().get(spawnerId);
+    SpawnerData.Payout payout = null;
+    if (data != null) {
+      payout = data.takeAll();
+      if (payout == null) {
+        e.setCancelled(true);
+        return;
+      }
+    }
 
     String spawnerType = resolveSpawnerType(block, data);
     int packedAmount = resolvePackedAmount(block, data);
@@ -53,16 +60,15 @@ public class SpawnerBreak implements Listener {
 
     block.getWorld().dropItemNaturally(dropLoc, SpawnerItem.buildSpawnerItem(spawnerType, packedAmount));
 
-    if (data != null) {
-      List<ItemStack> stored = data.getInventory();
-      for (ItemStack item : stored) {
+    if (payout != null) {
+      for (ItemStack item : payout.items()) {
         if (item != null) {
           block.getWorld().dropItemNaturally(dropLoc, item);
         }
       }
 
-      if (data.getExperience() > 0) {
-        int xp = (int) Math.min(data.getExperience(), Integer.MAX_VALUE);
+      if (payout.experience() > 0) {
+        int xp = (int) Math.min(payout.experience(), Integer.MAX_VALUE);
         block.getWorld().spawn(dropLoc, ExperienceOrb.class, orb -> orb.setExperience(xp));
       }
 

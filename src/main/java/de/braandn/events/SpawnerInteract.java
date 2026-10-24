@@ -36,6 +36,9 @@ public class SpawnerInteract implements Listener {
     }
 
     e.setCancelled(true);
+    if (data.isRemoved()) {
+      return;
+    }
 
     Player player = e.getPlayer();
     boolean isOwner = player.getUniqueId().toString().equals(data.getOwnerUuid());
