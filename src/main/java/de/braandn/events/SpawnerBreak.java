@@ -1,6 +1,7 @@
 package de.braandn.events;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.RemovalMode;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
 import org.bukkit.GameMode;
@@ -9,7 +10,6 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.CreatureSpawner;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -30,21 +30,36 @@ public class SpawnerBreak implements Listener {
     Player player = e.getPlayer();
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
 
-    e.setDropItems(false);
-    e.setExpToDrop(0);
-
     boolean silkNeeded = plugin.getConfig().getBoolean("spawner.silktouch-needed", true);
     boolean creative = player.getGameMode() == GameMode.CREATIVE;
     boolean hasSilk = hasSilkTouch(player.getInventory().getItemInMainHand());
-
-    if (silkNeeded && !creative && !hasSilk) {
-      SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
-      return;
-    }
+    boolean unsafe = silkNeeded && !creative && !hasSilk;
 
     String spawnerId =
         SpawnerData.buildId(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     SpawnerData data = plugin.getSpawnerCache().get(spawnerId);
+
+    if (unsafe && data == null) {
+      e.setDropItems(false);
+      e.setExpToDrop(0);
+      SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
+      return;
+    }
+
+    RemovalMode mode =
+        unsafe
+            ? RemovalMode.fromConfig(plugin.getConfig(), "spawner.removal-behavior.player-break")
+            : RemovalMode.DROP;
+
+    if (mode == RemovalMode.PROTECT) {
+      e.setCancelled(true);
+      SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
+      return;
+    }
+
+    e.setDropItems(false);
+    e.setExpToDrop(0);
+
     SpawnerData.Payout payout = null;
     if (data != null) {
       payout = data.takeAll();
@@ -54,6 +69,12 @@ public class SpawnerBreak implements Listener {
       }
     }
 
+    if (mode == RemovalMode.DESTROY) {
+      plugin.unregisterSpawner(spawnerId);
+      SpawnerItem.sendConfiguredMessage(player, "messages.spawner-destroyed");
+      return;
+    }
+
     String spawnerType = resolveSpawnerType(block, data);
     int packedAmount = resolvePackedAmount(block, data);
     Location dropLoc = block.getLocation().add(0.5, 0.5, 0.5);
@@ -61,17 +82,7 @@ public class SpawnerBreak implements Listener {
     block.getWorld().dropItemNaturally(dropLoc, SpawnerItem.buildSpawnerItem(spawnerType, packedAmount));
 
     if (payout != null) {
-      for (ItemStack item : payout.items()) {
-        if (item != null) {
-          block.getWorld().dropItemNaturally(dropLoc, item);
-        }
-      }
-
-      if (payout.experience() > 0) {
-        int xp = (int) Math.min(payout.experience(), Integer.MAX_VALUE);
-        block.getWorld().spawn(dropLoc, ExperienceOrb.class, orb -> orb.setExperience(xp));
-      }
-
+      SpawnerRemoval.dropPayout(block.getWorld(), dropLoc, payout);
       plugin.unregisterSpawner(spawnerId);
     }
   }

@@ -32,7 +32,7 @@ class ConfigManagerTest {
     assertTrue(Files.exists(configPath));
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(1, config.getInt("config-version"));
+    assertEquals(2, config.getInt("config-version"));
     assertTrue(
         Files.readString(configPath)
             .contains("# Config schema version used for automatic migrations."));
@@ -55,7 +55,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(1, config.getInt("config-version"));
+    assertEquals(2, config.getInt("config-version"));
     assertEquals(40, config.getInt("spawner.processing-interval-ticks"));
     assertEquals(250, config.getInt("spawner.max-spawner-stack"));
     assertEquals(
@@ -82,7 +82,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(1, config.getInt("config-version"));
+    assertEquals(2, config.getInt("config-version"));
     assertEquals(30, config.getInt("spawner.processing-interval-ticks"));
     assertTrue(config.getBoolean("spawner.collect-xp"));
   }
@@ -106,8 +106,64 @@ class ConfigManagerTest {
     assertEquals(original, Files.readString(configPath));
   }
 
+  @Test
+  void migratesVersionOneConfigAddingRemovalBehaviorAndPreservingUserValues() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        config-version: 1
+        spawner:
+          silktouch-needed: false
+          max-spawner-stack: 250
+        messages:
+          no-silktouch: "&7Custom silk touch requirement"
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(2, config.getInt("config-version"));
+    assertEquals("protect", config.getString("spawner.removal-behavior.player-break"));
+    assertEquals("protect", config.getString("spawner.removal-behavior.explosion"));
+    assertEquals("protect", config.getString("spawner.removal-behavior.entity-change"));
+    assertTrue(config.isSet("messages.spawner-destroyed"));
+    assertEquals(false, config.getBoolean("spawner.silktouch-needed"));
+    assertEquals(250, config.getInt("spawner.max-spawner-stack"));
+    assertEquals(
+        "&7Custom silk touch requirement", config.getString("messages.no-silktouch"));
+    assertTrue(Files.readString(configPath).contains("# What happens to a custom spawner"));
+  }
+
+  @Test
+  void versionTwoMigrationKeepsExistingRemovalBehaviorValues() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        config-version: 1
+        spawner:
+          removal-behavior:
+            explosion: destroy
+        messages:
+          spawner-destroyed: "&7custom destroyed"
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(2, config.getInt("config-version"));
+    assertEquals("destroy", config.getString("spawner.removal-behavior.explosion"));
+    assertEquals("protect", config.getString("spawner.removal-behavior.player-break"));
+    assertEquals("protect", config.getString("spawner.removal-behavior.entity-change"));
+    assertEquals("&7custom destroyed", config.getString("messages.spawner-destroyed"));
+    assertTrue(!config.isSet("recipes"));
+  }
+
   private static ConfigManager createManager(Path dataFolder) {
-    return new ConfigManager(dataFolder.toFile(), bundledConfigSupplier(), LOGGER, List.of(new ConfigVersion1Migration()));
+    return new ConfigManager(dataFolder.toFile(), bundledConfigSupplier(), LOGGER, List.of(new ConfigVersion1Migration(), new ConfigVersion2Migration()));
   }
 
   private static Supplier<InputStream> bundledConfigSupplier() {

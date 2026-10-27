@@ -37,6 +37,7 @@ import de.braandn.events.SpawnerBreak;
 import de.braandn.events.SpawnerGUI;
 import de.braandn.events.SpawnerInteract;
 import de.braandn.events.SpawnerPlace;
+import de.braandn.events.SpawnerRemoval;
 import de.braandn.events.SpawnerSpawnControl;
 import de.braandn.services.DropCatalogService;
 import de.braandn.services.SpawnerRecipeService;
@@ -121,6 +122,7 @@ public class SpawnersPlugin extends JavaPlugin {
     Bukkit.getPluginManager().registerEvents(new ChunksLoading(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerBreak(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerPlace(), this);
+    Bukkit.getPluginManager().registerEvents(new SpawnerRemoval(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerInteract(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerGUI(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerSpawnControl(), this);

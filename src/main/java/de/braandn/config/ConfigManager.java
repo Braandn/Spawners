@@ -31,7 +31,7 @@ public class ConfigManager {
         plugin.getDataFolder(),
         () -> plugin.getResource(CONFIG_FILE_NAME),
         plugin.getLogger(),
-        List.of(new ConfigVersion1Migration()));
+        List.of(new ConfigVersion1Migration(), new ConfigVersion2Migration()));
   }
 
   ConfigManager(
@@ -137,6 +137,38 @@ public class ConfigManager {
     }
 
     return changed;
+  }
+
+  /** Copies the default value or section at {@code path} unless the target already has it. */
+  static boolean copyMissingPath(
+      ConfigurationSection targetSection, ConfigurationSection defaultSection, String path) {
+    Object defaultValue = defaultSection.get(path);
+    if (defaultValue == null) {
+      return false;
+    }
+
+    if (defaultValue instanceof ConfigurationSection defaultChildSection) {
+      boolean changed = false;
+      if (targetSection.get(path) == null) {
+        targetSection.createSection(path);
+        copyPathComments(targetSection, defaultSection, path);
+        changed = true;
+      }
+
+      ConfigurationSection targetChildSection = targetSection.getConfigurationSection(path);
+      if (targetChildSection != null) {
+        changed |= copyMissingDefaults(targetChildSection, defaultChildSection);
+      }
+      return changed;
+    }
+
+    if (targetSection.isSet(path)) {
+      return false;
+    }
+
+    targetSection.set(path, defaultValue);
+    copyPathComments(targetSection, defaultSection, path);
+    return true;
   }
 
   private static Map<Integer, ConfigMigration> buildMigrationMap(List<ConfigMigration> migrations) {

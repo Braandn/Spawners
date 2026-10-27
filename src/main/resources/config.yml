@@ -1,5 +1,5 @@
 # Config schema version used for automatic migrations.
-config-version: 1
+config-version: 2
 
 spawner:
   # How often each active spawner is processed (smaller = more frequent updates).
@@ -11,6 +11,19 @@ spawner:
   # Maximum logical stack size for one placed spawner.
   max-spawner-stack: 500
   silktouch-needed: true
+  # What happens to a custom spawner (with its stack, stored loot and XP) when it is removed
+  # in a way that is not a normal Silk Touch break. Each cause accepts:
+  #   protect = the block stays and nothing changes
+  #   drop    = the spawner item (full stack), stored loot and XP drop, the data is cleaned up
+  #   destroy = the block is removed, stack, stored loot and XP are lost, the data is cleaned up
+  removal-behavior:
+    # A player breaks the spawner without Silk Touch (only used when silktouch-needed is true).
+    # Vanilla spawners are not affected and keep breaking without drops.
+    player-break: protect
+    # TNT, creepers, beds, respawn anchors and other explosions.
+    explosion: protect
+    # An entity changes the block, for example a Wither.
+    entity-change: protect
   collect-xp: true
   # normal = full access, view-only = browse only, blocked = cannot open
   non-owner-access: "normal"
@@ -55,6 +68,7 @@ spawner-item:
 
 messages:
   no-silktouch: "&7You need a Pickaxe with &dSilk Touch &7to mine this spawner!"
+  spawner-destroyed: "&cThe spawner was destroyed and its stack and contents were lost!"
   not-owner: "&cYou are not the owner of this spawner!"
   collected-xp: "&7Collected &5%amount% &7XP!"
   spawner-stacked: "&7Stacked! This spawner is now &b%amount%x &b%type%."
