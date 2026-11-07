@@ -8,6 +8,7 @@
 - Changed the `spawner.removal-behavior` default to protect for custom spawners.
 - Fixed storage GUI item duplication and stale GUIs.
 - Limited spawner storage editing to one player at a time.
+- Made spawner placing and breaking respect cancellations by other plugins.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 
 ## [1.0.2] - 2026-04-04

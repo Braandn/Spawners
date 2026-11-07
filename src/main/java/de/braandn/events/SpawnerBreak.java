@@ -20,6 +20,10 @@ import org.bukkit.persistence.PersistentDataType;
 
 public class SpawnerBreak implements Listener {
 
+  /**
+   * Decides whether the break goes ahead and shapes the vanilla drops. Nothing irreversible happens
+   * here: other plugins can still cancel the event, so the stack is only paid out at MONITOR.
+   */
   @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
   public void onBlockBreak(BlockBreakEvent e) {
     Block block = e.getBlock();
@@ -29,29 +33,21 @@ public class SpawnerBreak implements Listener {
 
     Player player = e.getPlayer();
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    boolean unsafe = isUnsafeBreak(plugin, player);
+    SpawnerData data = findData(plugin, block);
 
-    boolean silkNeeded = plugin.getConfig().getBoolean("spawner.silktouch-needed", true);
-    boolean creative = player.getGameMode() == GameMode.CREATIVE;
-    boolean hasSilk = hasSilkTouch(player.getInventory().getItemInMainHand());
-    boolean unsafe = silkNeeded && !creative && !hasSilk;
-
-    String spawnerId =
-        SpawnerData.buildId(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
-    SpawnerData data = plugin.getSpawnerCache().get(spawnerId);
+    if (data != null && data.isRemoved()) {
+      e.setCancelled(true);
+      return;
+    }
 
     if (unsafe && data == null) {
       e.setDropItems(false);
       e.setExpToDrop(0);
-      SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
       return;
     }
 
-    RemovalMode mode =
-        unsafe
-            ? RemovalMode.fromConfig(plugin.getConfig(), "spawner.removal-behavior.player-break")
-            : RemovalMode.DROP;
-
-    if (mode == RemovalMode.PROTECT) {
+    if (removalMode(plugin, unsafe) == RemovalMode.PROTECT) {
       e.setCancelled(true);
       SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
       return;
@@ -59,18 +55,41 @@ public class SpawnerBreak implements Listener {
 
     e.setDropItems(false);
     e.setExpToDrop(0);
+  }
+
+  /** Pays out or destroys the spawner once no other plugin cancelled the break. */
+  @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+  public void onBlockBreakApplied(BlockBreakEvent e) {
+    Block block = e.getBlock();
+    if (block.getType() != Material.SPAWNER) {
+      return;
+    }
+
+    Player player = e.getPlayer();
+    SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    boolean unsafe = isUnsafeBreak(plugin, player);
+    SpawnerData data = findData(plugin, block);
+
+    if (unsafe && data == null) {
+      SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
+      return;
+    }
+
+    RemovalMode mode = removalMode(plugin, unsafe);
+    if (mode == RemovalMode.PROTECT) {
+      return;
+    }
 
     SpawnerData.Payout payout = null;
     if (data != null) {
       payout = data.takeAll();
       if (payout == null) {
-        e.setCancelled(true);
         return;
       }
     }
 
     if (mode == RemovalMode.DESTROY) {
-      plugin.unregisterSpawner(spawnerId);
+      plugin.unregisterSpawner(data.getSpawnerId());
       SpawnerItem.sendConfiguredMessage(player, "messages.spawner-destroyed");
       return;
     }
@@ -83,8 +102,27 @@ public class SpawnerBreak implements Listener {
 
     if (payout != null) {
       SpawnerRemoval.dropPayout(block.getWorld(), dropLoc, payout);
-      plugin.unregisterSpawner(spawnerId);
+      plugin.unregisterSpawner(data.getSpawnerId());
     }
+  }
+
+  private boolean isUnsafeBreak(SpawnersPlugin plugin, Player player) {
+    boolean silkNeeded = plugin.getConfig().getBoolean("spawner.silktouch-needed", true);
+    boolean creative = player.getGameMode() == GameMode.CREATIVE;
+    boolean hasSilk = hasSilkTouch(player.getInventory().getItemInMainHand());
+    return silkNeeded && !creative && !hasSilk;
+  }
+
+  private RemovalMode removalMode(SpawnersPlugin plugin, boolean unsafe) {
+    return unsafe
+        ? RemovalMode.fromConfig(plugin.getConfig(), "spawner.removal-behavior.player-break")
+        : RemovalMode.DROP;
+  }
+
+  private SpawnerData findData(SpawnersPlugin plugin, Block block) {
+    String spawnerId =
+        SpawnerData.buildId(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+    return plugin.getSpawnerCache().get(spawnerId);
   }
 
   private String resolveSpawnerType(Block block, SpawnerData data) {

@@ -17,7 +17,7 @@ import org.bukkit.inventory.ItemStack;
 
 public class SpawnerInteract implements Listener {
 
-  @EventHandler(priority = EventPriority.HIGH)
+  @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
   public void onInteract(PlayerInteractEvent e) {
     if (e.getHand() != EquipmentSlot.HAND || e.getAction() != Action.RIGHT_CLICK_BLOCK) {
       return;
