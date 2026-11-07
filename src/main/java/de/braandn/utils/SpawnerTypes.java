@@ -44,6 +44,11 @@ public final class SpawnerTypes {
     return TYPE_ALIASES.getOrDefault(normalized, normalized);
   }
 
+  public static boolean sameType(String left, String right) {
+    String canonical = canonicalType(left);
+    return !canonical.isBlank() && canonical.equals(canonicalType(right));
+  }
+
   public static String lootTableType(String type) {
     return canonicalType(type);
   }

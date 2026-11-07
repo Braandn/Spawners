@@ -6,6 +6,8 @@
 - Added versioned `config.yml` migration.
 - Added `spawner.removal-behavior` to choose protect, drop or destroy per cause.
 - Changed the `spawner.removal-behavior` default to protect for custom spawners.
+- Fixed storage GUI item duplication and stale GUIs.
+- Limited spawner storage editing to one player at a time.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 
 ## [1.0.2] - 2026-04-04

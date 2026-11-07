@@ -24,6 +24,7 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.loot.LootContext;
 import org.bukkit.loot.LootTable;
@@ -308,6 +309,31 @@ public class SpawnersPlugin extends JavaPlugin {
 
     for (Map<String, String> perSpawner : storageFilterPreferences.values()) {
       perSpawner.remove(spawnerId);
+    }
+
+    closeGuiViewers(spawnerId);
+  }
+
+  private void closeGuiViewers(String spawnerId) {
+    for (UUID viewerId : getGuiViewers(spawnerId)) {
+      Player viewer = Bukkit.getPlayer(viewerId);
+      if (viewer == null) {
+        clearGuiSession(viewerId);
+        continue;
+      }
+
+      Runnable close =
+          () -> {
+            GUISession session = getGuiSession(viewerId);
+            if (session != null && session.getSpawnerId().equals(spawnerId)) {
+              viewer.closeInventory();
+            }
+          };
+      if (Bukkit.isOwnedByCurrentRegion(viewer)) {
+        close.run();
+      } else {
+        viewer.getScheduler().run(this, task -> close.run(), null);
+      }
     }
   }
 

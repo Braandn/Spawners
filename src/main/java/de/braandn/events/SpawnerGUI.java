@@ -34,6 +34,7 @@ import de.braandn.SpawnersPlugin;
 import de.braandn.utils.GUISession;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
+import de.braandn.utils.SpawnerTypes;
 
 public class SpawnerGUI implements Listener {
 
@@ -71,8 +72,27 @@ public class SpawnerGUI implements Listener {
     GUISession session = new GUISession(data.getSpawnerId(), isOwner, GUISession.Type.STORAGE, inv);
     session.setPage(normalizedPage);
     session.setSelectedStorageFilter(normalizedSelection);
-    plugin.trackGuiSession(player.getUniqueId(), session);
+    synchronized (data) {
+      session.setStorageReadOnly(
+          isStorageEditedByOther(plugin, player.getUniqueId(), data.getSpawnerId()));
+      plugin.trackGuiSession(player.getUniqueId(), session);
+    }
     player.openInventory(inv);
+  }
+
+  private static boolean isStorageEditedByOther(
+      SpawnersPlugin plugin, UUID playerId, String spawnerId) {
+    for (UUID viewerId : plugin.getGuiViewers(spawnerId)) {
+      if (viewerId.equals(playerId)) continue;
+      GUISession other = plugin.getGuiSession(viewerId);
+      if (other != null
+          && other.getType() == GUISession.Type.STORAGE
+          && other.getSpawnerId().equals(spawnerId)
+          && canModify(other, plugin)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public static void openStackGui(Player player, SpawnerData data) {
@@ -117,9 +137,14 @@ public class SpawnerGUI implements Listener {
   }
 
   public static void refreshOpenSessions(SpawnerData data) {
+    refreshOpenSessions(data, null);
+  }
+
+  private static void refreshOpenSessions(SpawnerData data, UUID exceptViewer) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
 
     for (UUID viewerId : plugin.getGuiViewers(data.getSpawnerId())) {
+      if (viewerId.equals(exceptViewer)) continue;
       Player player = Bukkit.getPlayer(viewerId);
       if (player == null) {
         plugin.clearGuiSession(viewerId);
@@ -149,7 +174,9 @@ public class SpawnerGUI implements Listener {
       case MAIN -> renderMainInventory(session.getInventory(), data);
       case STORAGE -> {
         if (session.isStorageSyncPending()) {
-          syncStoragePage(session, data);
+          if (syncStoragePage(session, data)) {
+            refreshOpenSessions(data, viewerId);
+          }
           session.setStorageSyncPending(false);
         }
         int normalizedPage = normalizeStoragePage(data, session.getPage());
@@ -189,6 +216,7 @@ public class SpawnerGUI implements Listener {
 
     SpawnerData data = plugin.getSpawnerCache().get(session.getSpawnerId());
     if (data == null) {
+      e.setCancelled(true);
       player.closeInventory();
       return;
     }
@@ -253,16 +281,16 @@ public class SpawnerGUI implements Listener {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
     GUISession session = plugin.getGuiSession(player.getUniqueId());
     if (session == null) return;
+    if (e.getInventory() != session.getInventory()) return;
+
     if (session.getType() == GUISession.Type.STORAGE) {
       SpawnerData data = plugin.getSpawnerCache().get(session.getSpawnerId());
-      if (data != null) {
-        syncStoragePage(session, data);
+      if (data != null && syncStoragePage(session, data)) {
+        refreshOpenSessions(data, player.getUniqueId());
       }
       session.setStorageSyncPending(false);
     }
-    if (e.getInventory() == session.getInventory()) {
-      plugin.clearGuiSession(player.getUniqueId());
-    }
+    plugin.clearGuiSession(player.getUniqueId());
   }
 
   private void handleMainClick(Player player, GUISession session, SpawnerData data, int slot) {
@@ -288,21 +316,23 @@ public class SpawnerGUI implements Listener {
   private void handleStorageClick(
       Player player, GUISession session, SpawnerData data, InventoryClickEvent event) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    syncStoragePage(session, data);
+    if (syncStoragePage(session, data)) {
+      refreshOpenSessions(data, player.getUniqueId());
+    }
     String normalizedSelection = normalizeStorageSelection(session.getSelectedStorageFilter());
     session.setSelectedStorageFilter(normalizedSelection);
     int slot = event.getSlot();
-    int closeSlot = plugin.getConfig().getInt("storage-gui.close.slot", 45);
-    int backSlot = plugin.getConfig().getInt("storage-gui.back.slot", 48);
-    int collectSlot = plugin.getConfig().getInt("storage-gui.collect.slot", 49);
-    int nextSlot = plugin.getConfig().getInt("storage-gui.next.slot", 50);
-    int dropSlot = plugin.getConfig().getInt("storage-gui.drop.slot", 53);
+    boolean closeButton = isButton(plugin, "storage-gui.close", 45, slot);
+    boolean backButton = isButton(plugin, "storage-gui.back", 48, slot);
+    boolean collectButton = isButton(plugin, "storage-gui.collect", 49, slot);
+    boolean nextButton = isButton(plugin, "storage-gui.next", 50, slot);
+    boolean dropButton = isButton(plugin, "storage-gui.drop", 53, slot);
 
-    if (slot == closeSlot) {
+    if (closeButton) {
       openMainGui(player, data, session.isOwner());
       return;
     }
-    if (slot == backSlot) {
+    if (backButton) {
       if (session.getPage() > 0)
         openStorageGui(
             player,
@@ -312,7 +342,7 @@ public class SpawnerGUI implements Listener {
             session.getSelectedStorageFilter());
       return;
     }
-    if (slot == nextSlot) {
+    if (nextButton) {
       int total = Math.max(1, (int) Math.ceil(data.getInventory().size() / 45.0));
       if (session.getPage() < total - 1)
         openStorageGui(
@@ -329,7 +359,7 @@ public class SpawnerGUI implements Listener {
       return;
     }
 
-    if ((slot == collectSlot || slot == dropSlot) && event.isRightClick()) {
+    if ((collectButton || dropButton) && event.isRightClick()) {
       cycleStorageSelection(session, data);
       plugin.rememberStorageFilter(
           player.getUniqueId(), data.getSpawnerId(), session.getSelectedStorageFilter());
@@ -339,10 +369,10 @@ public class SpawnerGUI implements Listener {
       return;
     }
 
-    if (slot == collectSlot) {
+    if (collectButton) {
       collectItems(player, data, session.getSelectedStorageFilter());
       openStorageGui(player, data, session.isOwner(), 0, session.getSelectedStorageFilter());
-    } else if (slot == dropSlot) {
+    } else if (dropButton) {
       dropItems(player, data, session.getSelectedStorageFilter());
       openStorageGui(player, data, session.isOwner(), 0, session.getSelectedStorageFilter());
     }
@@ -350,23 +380,23 @@ public class SpawnerGUI implements Listener {
 
   private void handleStackClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    int backSlot = plugin.getConfig().getInt("stack-gui.back.slot", 0);
-    int takeSlot = plugin.getConfig().getInt("stack-gui.take.slot", 2);
-    int takeAllSlot = plugin.getConfig().getInt("stack-gui.take-all.slot", 5);
+    boolean backButton = isButton(plugin, "stack-gui.back", 0, slot);
+    boolean takeButton = isButton(plugin, "stack-gui.take", 2, slot);
+    boolean takeAllButton = isButton(plugin, "stack-gui.take-all", 5, slot);
 
-    if (slot == backSlot) {
+    if (backButton) {
       openMainGui(player, data, session.isOwner());
       return;
     }
 
-    if (slot != takeSlot && slot != takeAllSlot) return;
+    if (!takeButton && !takeAllButton) return;
 
     if (!canModify(session, plugin)) {
       SpawnerItem.sendConfiguredMessage(player, "messages.view-only");
       return;
     }
 
-    if (slot == takeSlot) {
+    if (takeButton) {
       boolean removed = handleTake(player, data, plugin);
       if (!removed) openStackGui(player, data);
       return;
@@ -377,14 +407,11 @@ public class SpawnerGUI implements Listener {
 
   private void handleConfirmClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    int confirmSlot = plugin.getConfig().getInt("confirm-gui.confirm.slot", 11);
-    int cancelSlot = plugin.getConfig().getInt("confirm-gui.cancel.slot", 15);
-
-    if (slot == cancelSlot) {
+    if (isButton(plugin, "confirm-gui.cancel", 15, slot)) {
       openMainGui(player, data, session.isOwner());
       return;
     }
-    if (slot != confirmSlot) return;
+    if (!isButton(plugin, "confirm-gui.confirm", 11, slot)) return;
 
     if (!canModify(session, plugin)) {
       SpawnerItem.sendConfiguredMessage(player, "messages.view-only");
@@ -520,7 +547,7 @@ public class SpawnerGUI implements Listener {
     }
 
     String handType = SpawnerItem.getSpawnerType(hand);
-    if (!data.getSpawnerType().equals(handType)) {
+    if (!SpawnerTypes.sameType(data.getSpawnerType(), handType)) {
       SpawnerItem.sendConfiguredMessage(player, "messages.wrong-type");
       return false;
     }
@@ -687,13 +714,18 @@ public class SpawnerGUI implements Listener {
               if (current.getType() != GUISession.Type.STORAGE) return;
               SpawnerData data = plugin.getSpawnerCache().get(current.getSpawnerId());
               if (data == null) return;
-              syncStoragePage(current, data);
+              if (syncStoragePage(current, data)) {
+                refreshOpenSessions(data, player.getUniqueId());
+              }
             },
             null);
   }
 
-  private static void syncStoragePage(GUISession session, SpawnerData data) {
-    if (session.getType() != GUISession.Type.STORAGE) return;
+  private static boolean syncStoragePage(GUISession session, SpawnerData data) {
+    if (session.getType() != GUISession.Type.STORAGE
+        || !canModify(session, SpawnersPlugin.getInstance())) {
+      return false;
+    }
 
     int start = Math.max(0, session.getPage() * 45);
     synchronized (data) {
@@ -719,11 +751,19 @@ public class SpawnerGUI implements Listener {
         if (item != null && !item.getType().isAir()) rebuilt.add(item.clone());
       }
 
+      if (rebuilt.equals(current)) return false;
       data.setInventory(rebuilt);
+      return true;
     }
   }
 
-  private boolean canModify(GUISession session, SpawnersPlugin plugin) {
+  private static boolean isButton(SpawnersPlugin plugin, String path, int defaultSlot, int slot) {
+    return plugin.getConfig().getBoolean(path + ".enabled", true)
+        && plugin.getConfig().getInt(path + ".slot", defaultSlot) == slot;
+  }
+
+  private static boolean canModify(GUISession session, SpawnersPlugin plugin) {
+    if (session.isStorageReadOnly()) return false;
     if (session.isOwner()) return true;
     String access = plugin.getConfig().getString("spawner.non-owner-access", "normal");
     return access.equalsIgnoreCase("normal");

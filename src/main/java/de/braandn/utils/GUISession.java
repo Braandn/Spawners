@@ -19,6 +19,7 @@ public class GUISession {
   private int pendingAmount;
   private String selectedStorageFilter;
   private boolean storageSyncPending;
+  private boolean storageReadOnly;
 
   public GUISession(String spawnerId, boolean owner, Type type, Inventory inventory) {
     this.spawnerId = spawnerId;
@@ -68,6 +69,14 @@ public class GUISession {
 
   public void setStorageSyncPending(boolean storageSyncPending) {
     this.storageSyncPending = storageSyncPending;
+  }
+
+  public boolean isStorageReadOnly() {
+    return storageReadOnly;
+  }
+
+  public void setStorageReadOnly(boolean storageReadOnly) {
+    this.storageReadOnly = storageReadOnly;
   }
 
   public String getSelectedStorageFilter() {

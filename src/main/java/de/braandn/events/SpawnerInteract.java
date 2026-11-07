@@ -3,6 +3,7 @@ package de.braandn.events;
 import de.braandn.SpawnersPlugin;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
+import de.braandn.utils.SpawnerTypes;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -50,7 +51,7 @@ public class SpawnerInteract implements Listener {
 
     ItemStack hand = player.getInventory().getItemInMainHand();
     if (SpawnerItem.isCustomSpawner(hand)
-        && data.getSpawnerType().equals(SpawnerItem.getSpawnerType(hand))) {
+        && SpawnerTypes.sameType(data.getSpawnerType(), SpawnerItem.getSpawnerType(hand))) {
       if (!canModify(isOwner, access)) {
         SpawnerItem.sendConfiguredMessage(player, "messages.view-only");
         return;
