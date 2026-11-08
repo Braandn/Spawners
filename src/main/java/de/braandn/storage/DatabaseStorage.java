@@ -89,7 +89,7 @@ public final class DatabaseStorage {
     }
   }
 
-  public static Map<String, SpawnerData> readAllSpawners(Connection conn) {
+  public static Map<String, SpawnerData> readAllSpawners(Connection conn) throws SQLException {
     Map<String, SpawnerData> result = new LinkedHashMap<>();
     try (Statement stmt = conn.createStatement();
         ResultSet rs = stmt.executeQuery(SELECT_ALL)) {
@@ -123,8 +123,6 @@ public final class DatabaseStorage {
                 deserializeInventory(blob));
         result.put(id, data);
       }
-    } catch (SQLException ex) {
-      SpawnersPlugin.getInstance().getLogger().log(Level.SEVERE, "Could not read spawners.", ex);
     }
 
     int count = result.size();

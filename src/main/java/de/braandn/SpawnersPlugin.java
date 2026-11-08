@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.logging.Level;
 
 import de.braandn.utils.*;
 import org.bukkit.Bukkit;
@@ -405,8 +406,7 @@ public class SpawnersPlugin extends JavaPlugin {
       }
       return true;
     } catch (SQLException ex) {
-      getLogger().severe("Could not close database connection cleanly after load.");
-      ex.printStackTrace();
+      getLogger().log(Level.SEVERE, "Could not read spawners from the database.", ex);
       return false;
     }
   }

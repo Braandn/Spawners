@@ -164,13 +164,15 @@ public final class SpawnerPersistenceService {
   private void requeue(PendingBatch batch) {
     synchronized (bufferLock) {
       for (String spawnerId : batch.deletes()) {
-        pendingUpserts.remove(spawnerId);
-        pendingDeletes.add(spawnerId);
+        if (!pendingUpserts.containsKey(spawnerId)) {
+          pendingDeletes.add(spawnerId);
+        }
       }
 
       for (SpawnerRecord record : batch.upserts()) {
-        if (!pendingDeletes.contains(record.spawnerId())) {
-          pendingUpserts.put(record.spawnerId(), record);
+        String spawnerId = record.spawnerId();
+        if (!pendingDeletes.contains(spawnerId) && !pendingUpserts.containsKey(spawnerId)) {
+          pendingUpserts.put(spawnerId, record);
         }
       }
 

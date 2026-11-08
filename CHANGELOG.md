@@ -10,6 +10,7 @@
 - Limited spawner storage editing to one player at a time.
 - Made spawner placing and breaking respect cancellations by other plugins.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
+- Fixed spawner data loss on failed database reads and writes.
 
 ## [1.0.2] - 2026-04-04
 
