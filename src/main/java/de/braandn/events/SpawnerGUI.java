@@ -40,6 +40,23 @@ public class SpawnerGUI implements Listener {
 
   private static final String ALL_SELECTION = "ALL";
 
+  /** Mirrors the slots of the shipped config.yml for configs that lack a key. */
+  private static final Map<String, Integer> DEFAULT_SLOTS =
+      Map.ofEntries(
+          Map.entry("main-gui.spawner", 11),
+          Map.entry("main-gui.storage", 13),
+          Map.entry("main-gui.experience", 15),
+          Map.entry("storage-gui.close", 45),
+          Map.entry("storage-gui.back", 48),
+          Map.entry("storage-gui.collect", 49),
+          Map.entry("storage-gui.next", 50),
+          Map.entry("storage-gui.drop", 53),
+          Map.entry("stack-gui.back", 0),
+          Map.entry("stack-gui.take", 3),
+          Map.entry("stack-gui.take-all", 5),
+          Map.entry("confirm-gui.confirm", 11),
+          Map.entry("confirm-gui.cancel", 15));
+
   public static void openMainGui(Player player, SpawnerData data, boolean isOwner) {
     Inventory inv = Bukkit.createInventory(null, 27, buildMainTitle(data));
     renderMainInventory(inv, data);
@@ -295,9 +312,9 @@ public class SpawnerGUI implements Listener {
 
   private void handleMainClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    int storageSlot = plugin.getConfig().getInt("main-gui.storage.slot", 12);
-    int spawnerSlot = plugin.getConfig().getInt("main-gui.spawner.slot", 13);
-    int xpSlot = plugin.getConfig().getInt("main-gui.experience.slot", 14);
+    int storageSlot = buttonSlot(plugin, "main-gui.storage");
+    int spawnerSlot = buttonSlot(plugin, "main-gui.spawner");
+    int xpSlot = buttonSlot(plugin, "main-gui.experience");
 
     if (slot == storageSlot) {
       openStorageGui(player, data, session.isOwner(), 0);
@@ -322,11 +339,11 @@ public class SpawnerGUI implements Listener {
     String normalizedSelection = normalizeStorageSelection(session.getSelectedStorageFilter());
     session.setSelectedStorageFilter(normalizedSelection);
     int slot = event.getSlot();
-    boolean closeButton = isButton(plugin, "storage-gui.close", 45, slot);
-    boolean backButton = isButton(plugin, "storage-gui.back", 48, slot);
-    boolean collectButton = isButton(plugin, "storage-gui.collect", 49, slot);
-    boolean nextButton = isButton(plugin, "storage-gui.next", 50, slot);
-    boolean dropButton = isButton(plugin, "storage-gui.drop", 53, slot);
+    boolean closeButton = isButton(plugin, "storage-gui.close", slot);
+    boolean backButton = isButton(plugin, "storage-gui.back", slot);
+    boolean collectButton = isButton(plugin, "storage-gui.collect", slot);
+    boolean nextButton = isButton(plugin, "storage-gui.next", slot);
+    boolean dropButton = isButton(plugin, "storage-gui.drop", slot);
 
     if (closeButton) {
       openMainGui(player, data, session.isOwner());
@@ -380,9 +397,9 @@ public class SpawnerGUI implements Listener {
 
   private void handleStackClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    boolean backButton = isButton(plugin, "stack-gui.back", 0, slot);
-    boolean takeButton = isButton(plugin, "stack-gui.take", 2, slot);
-    boolean takeAllButton = isButton(plugin, "stack-gui.take-all", 5, slot);
+    boolean backButton = isButton(plugin, "stack-gui.back", slot);
+    boolean takeButton = isButton(plugin, "stack-gui.take", slot);
+    boolean takeAllButton = isButton(plugin, "stack-gui.take-all", slot);
 
     if (backButton) {
       openMainGui(player, data, session.isOwner());
@@ -407,11 +424,11 @@ public class SpawnerGUI implements Listener {
 
   private void handleConfirmClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
-    if (isButton(plugin, "confirm-gui.cancel", 15, slot)) {
+    if (isButton(plugin, "confirm-gui.cancel", slot)) {
       openMainGui(player, data, session.isOwner());
       return;
     }
-    if (!isButton(plugin, "confirm-gui.confirm", 11, slot)) return;
+    if (!isButton(plugin, "confirm-gui.confirm", slot)) return;
 
     if (!canModify(session, plugin)) {
       SpawnerItem.sendConfiguredMessage(player, "messages.view-only");
@@ -757,9 +774,13 @@ public class SpawnerGUI implements Listener {
     }
   }
 
-  private static boolean isButton(SpawnersPlugin plugin, String path, int defaultSlot, int slot) {
+  private static boolean isButton(SpawnersPlugin plugin, String path, int slot) {
     return plugin.getConfig().getBoolean(path + ".enabled", true)
-        && plugin.getConfig().getInt(path + ".slot", defaultSlot) == slot;
+        && buttonSlot(plugin, path) == slot;
+  }
+
+  private static int buttonSlot(SpawnersPlugin plugin, String path) {
+    return plugin.getConfig().getInt(path + ".slot", DEFAULT_SLOTS.getOrDefault(path, 0));
   }
 
   private static boolean canModify(GUISession session, SpawnersPlugin plugin) {
@@ -796,11 +817,11 @@ public class SpawnerGUI implements Listener {
     ItemStack filler = buildItem(Material.GRAY_STAINED_GLASS_PANE, " ", Collections.emptyList());
     for (int i = 0; i < inv.getSize(); i++) inv.setItem(i, filler.clone());
 
-    int storageSlot = plugin.getConfig().getInt("main-gui.storage.slot", 12);
+    int storageSlot = buttonSlot(plugin, "main-gui.storage");
     String storageName = plugin.getConfig().getString("main-gui.storage.name", "&bStorage");
     inv.setItem(storageSlot, buildItem(Material.CHEST, storageName, buildStorageLore(data)));
 
-    int spawnerSlot = plugin.getConfig().getInt("main-gui.spawner.slot", 13);
+    int spawnerSlot = buttonSlot(plugin, "main-gui.spawner");
     String spawnerName = plugin.getConfig().getString("main-gui.spawner.name", "&dSpawner");
     List<String> spawnerLore =
         plugin.getConfig().getStringList("main-gui.spawner.lore").stream()
@@ -812,7 +833,7 @@ public class SpawnerGUI implements Listener {
             .collect(Collectors.toList());
     inv.setItem(spawnerSlot, buildItem(Material.SPAWNER, spawnerName, spawnerLore));
 
-    int xpSlot = plugin.getConfig().getInt("main-gui.experience.slot", 14);
+    int xpSlot = buttonSlot(plugin, "main-gui.experience");
     if (plugin.getConfig().getBoolean("spawner.collect-xp", true)) {
       String xpName = plugin.getConfig().getString("main-gui.experience.name", "&2Collect XP");
       List<String> xpLore =
@@ -929,7 +950,7 @@ public class SpawnerGUI implements Listener {
   private static void setButton(
       Inventory inv, String path, SpawnersPlugin plugin, Material fallback) {
     if (!plugin.getConfig().getBoolean(path + ".enabled", true)) return;
-    int slot = plugin.getConfig().getInt(path + ".slot", 0);
+    int slot = buttonSlot(plugin, path);
     String name = plugin.getConfig().getString(path + ".name", "");
     List<String> lore = plugin.getConfig().getStringList(path + ".lore");
     Material mat = parseMaterial(plugin.getConfig().getString(path + ".material", ""), fallback);
@@ -956,7 +977,7 @@ public class SpawnerGUI implements Listener {
       String selectedStorageFilter) {
     if (!plugin.getConfig().getBoolean(path + ".enabled", true)) return;
 
-    int slot = plugin.getConfig().getInt(path + ".slot", 0);
+    int slot = buttonSlot(plugin, path);
     String name = plugin.getConfig().getString(path + ".name", "");
     Material mat = parseMaterial(plugin.getConfig().getString(path + ".material", ""), fallback);
     String normalizedSelection = normalizeStorageSelection(selectedStorageFilter);
@@ -1011,7 +1032,7 @@ public class SpawnerGUI implements Listener {
     String syntax =
         plugin.getConfig().getString("main-gui.storage.item_list_syntax", "&b%amount%x &7%item%");
     int total = data.getTotalItemCount();
-    int max = plugin.getConfig().getInt("spawner.max-items-per-spawner", 10000);
+    int max = plugin.getConfig().getInt("spawner.max-items-per-spawner", 15000);
     double pct = max > 0 ? (total * 100.0 / max) : 0.0;
 
     Map<String, Integer> counts = new LinkedHashMap<>();

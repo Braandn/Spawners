@@ -191,9 +191,12 @@ public class SpawnerItem {
       return "Unknown";
     }
 
-    return Arrays.stream(type.split("_"))
-        .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase())
-        .collect(Collectors.joining(" "));
+    String formatted =
+        Arrays.stream(type.split("_"))
+            .filter(word -> !word.isEmpty())
+            .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase())
+            .collect(Collectors.joining(" "));
+    return formatted.isEmpty() ? "Unknown" : formatted;
   }
 
   public static String color(String value) {

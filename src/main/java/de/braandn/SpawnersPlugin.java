@@ -2,6 +2,7 @@ package de.braandn;
 
 import de.braandn.config.ConfigManager;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -91,7 +92,7 @@ public class SpawnersPlugin extends JavaPlugin {
       Bukkit.getPluginManager().disablePlugin(this);
       return;
     }
-    saveResource("drops.yml", false);
+    saveDefaultDrops();
 
     SPAWNER_TYPE_KEY = new NamespacedKey(this, "spawner_type");
     SPAWNER_AMOUNT_KEY = new NamespacedKey(this, "spawner_amount");
@@ -160,6 +161,12 @@ public class SpawnersPlugin extends JavaPlugin {
     }
   }
 
+  private void saveDefaultDrops() {
+    if (!new File(getDataFolder(), "drops.yml").exists()) {
+      saveResource("drops.yml", false);
+    }
+  }
+
   public void startChunkTicker(World world, int chunkX, int chunkZ) {
     ChunkKey key = new ChunkKey(world.getName(), chunkX, chunkZ);
     if (!chunkIndex.containsKey(key)) {
@@ -191,7 +198,7 @@ public class SpawnersPlugin extends JavaPlugin {
       throw new IllegalStateException("Could not migrate config.yml.", ex);
     }
     reloadConfig();
-    saveResource("drops.yml", false);
+    saveDefaultDrops();
 
     lootTableCache.clear();
     fallbackLootTypes.clear();
@@ -541,7 +548,7 @@ public class SpawnersPlugin extends JavaPlugin {
       return;
     }
 
-    int maxItems = getConfig().getInt("spawner.max-items-per-spawner", 10000);
+    int maxItems = getConfig().getInt("spawner.max-items-per-spawner", 15000);
     long gainedXp = 0L;
     long overflow = 0L;
     boolean itemsAdded = false;

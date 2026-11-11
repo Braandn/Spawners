@@ -10,9 +10,7 @@ public class PlayerJoin implements Listener {
 
   @EventHandler
   public void onPlayerJoin(PlayerJoinEvent e) {
-    if (e.getPlayer().isOp() || e.getPlayer().hasPermission("*")) {
-      SpawnersPlugin.getInstance().getVersionChecker().notifyIfOutdated(e.getPlayer());
-    }
+    SpawnersPlugin.getInstance().getVersionChecker().notifyIfOutdated(e.getPlayer());
   }
 
 }

@@ -24,3 +24,6 @@ permissions:
   majesticspawners.reload:
     description: Allows reloading MajesticSpawners config and drops.
     default: false
+  majesticspawners.update-notify:
+    description: Notifies the player on join when a new MajesticSpawners version is available.
+    default: op

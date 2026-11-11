@@ -11,6 +11,7 @@
 - Made spawner placing and breaking respect cancellations by other plugins.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 - Fixed spawner data loss on failed database reads and writes.
+- Fixed smaller GUI, config and update check issues.
 
 ## [1.0.2] - 2026-04-04
 

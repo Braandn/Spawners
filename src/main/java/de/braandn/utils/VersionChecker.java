@@ -25,6 +25,7 @@ public class VersionChecker {
       "https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest";
 
   private static final long CHECK_INTERVAL_HOURS = 24L;
+  private static final String NOTIFY_PERMISSION = "majesticspawners.update-notify";
 
   private final SpawnersPlugin plugin;
 
@@ -43,8 +44,9 @@ public class VersionChecker {
   }
 
   private void checkForUpdate() {
+    HttpURLConnection con = null;
     try {
-      HttpURLConnection con = (HttpURLConnection) new URI(API_URL).toURL().openConnection();
+      con = (HttpURLConnection) new URI(API_URL).toURL().openConnection();
       con.setRequestMethod("GET");
       con.setRequestProperty("Accept", "application/vnd.github+json");
       con.setConnectTimeout(5000);
@@ -64,7 +66,6 @@ public class VersionChecker {
           response.append(line);
         }
       }
-      con.disconnect();
 
       String json = response.toString();
       String tagName = extractJsonField(json, "tag_name");
@@ -96,12 +97,16 @@ public class VersionChecker {
 
     } catch (IOException | URISyntaxException e) {
       plugin.getLogger().warning("Failed to check for updates: " + e.getMessage());
+    } finally {
+      if (con != null) {
+        con.disconnect();
+      }
     }
   }
 
   public void notifyIfOutdated(Player player) {
     UpdateInfo update = availableUpdate;
-    if (update == null || !player.isOp()) return;
+    if (update == null || !player.hasPermission(NOTIFY_PERMISSION)) return;
 
     Component message =
         Component.text("[" + plugin.getName() + "] ", NamedTextColor.WHITE)
