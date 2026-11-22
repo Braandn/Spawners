@@ -77,7 +77,7 @@ public class SpawnerItem {
   }
 
   public static String getSpawnerType(ItemStack item) {
-    if (!isCustomSpawner(item)) {
+    if (item == null || item.getType() != Material.SPAWNER) {
       return null;
     }
 
@@ -91,12 +91,14 @@ public class SpawnerItem {
   }
 
   public static int getSpawnerAmount(ItemStack item) {
-    if (!isCustomSpawner(item)) {
+    if (item == null || item.getType() != Material.SPAWNER) {
       return 1;
     }
 
     ItemMeta meta = item.getItemMeta();
-    if (meta == null) {
+    if (meta == null
+        || !meta.getPersistentDataContainer()
+            .has(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING)) {
       return 1;
     }
 

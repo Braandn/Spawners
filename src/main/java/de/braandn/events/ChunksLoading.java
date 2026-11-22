@@ -3,6 +3,7 @@ package de.braandn.events;
 import de.braandn.SpawnersPlugin;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
+import de.braandn.utils.SpawnerTypes;
 import java.util.List;
 import org.bukkit.Chunk;
 import org.bukkit.Material;
@@ -13,6 +14,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 
 public class ChunksLoading implements Listener {
 
@@ -56,8 +59,25 @@ public class ChunksLoading implements Listener {
       return;
     }
 
+    if (pdcMatches(spawner, data)) {
+      return;
+    }
+
     SpawnerItem.applyPlacedSpawnerData(
         spawner, data.getSpawnerType(), data.getAmount(), data.getOwnerUuid());
     spawner.update(true);
+  }
+
+  private boolean pdcMatches(CreatureSpawner spawner, SpawnerData data) {
+    PersistentDataContainer pdc = spawner.getPersistentDataContainer();
+    String owner = data.getOwnerUuid() == null ? "" : data.getOwnerUuid();
+    Byte marker = pdc.get(SpawnersPlugin.PLACED_CUSTOM_KEY, PersistentDataType.BYTE);
+    return marker != null
+        && marker == (byte) 1
+        && SpawnerTypes.canonicalType(data.getSpawnerType())
+            .equals(pdc.get(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING))
+        && Integer.valueOf(Math.max(1, data.getAmount()))
+            .equals(pdc.get(SpawnersPlugin.SPAWNER_AMOUNT_KEY, PersistentDataType.INTEGER))
+        && owner.equals(pdc.get(SpawnersPlugin.PLACED_OWNER_KEY, PersistentDataType.STRING));
   }
 }

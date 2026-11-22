@@ -12,6 +12,7 @@
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 - Fixed spawner data loss on failed database reads and writes.
 - Fixed smaller GUI, config and update check issues.
+- Improved performance of spawner ticking, placing, breaking and chunk loading.
 
 ## [1.0.2] - 2026-04-04
 

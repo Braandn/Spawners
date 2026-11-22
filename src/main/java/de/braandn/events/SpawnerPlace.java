@@ -65,8 +65,8 @@ public class SpawnerPlace implements Listener {
     int bx = block.getX();
     int by = block.getY();
     int bz = block.getZ();
-    int chunkX = block.getChunk().getX();
-    int chunkZ = block.getChunk().getZ();
+    int chunkX = bx >> 4;
+    int chunkZ = bz >> 4;
     String spawnerId = SpawnerData.buildId(world, bx, by, bz);
 
     SpawnerData data =

@@ -94,8 +94,10 @@ public class SpawnerBreak implements Listener {
       return;
     }
 
-    String spawnerType = resolveSpawnerType(block, data);
-    int packedAmount = resolvePackedAmount(block, data);
+    CreatureSpawner state =
+        needsBlockState(data) && block.getState() instanceof CreatureSpawner cs ? cs : null;
+    String spawnerType = resolveSpawnerType(state, data);
+    int packedAmount = resolvePackedAmount(state, data);
     Location dropLoc = block.getLocation().add(0.5, 0.5, 0.5);
 
     block.getWorld().dropItemNaturally(dropLoc, SpawnerItem.buildSpawnerItem(spawnerType, packedAmount));
@@ -125,12 +127,16 @@ public class SpawnerBreak implements Listener {
     return plugin.getSpawnerCache().get(spawnerId);
   }
 
-  private String resolveSpawnerType(Block block, SpawnerData data) {
+  private boolean needsBlockState(SpawnerData data) {
+    return data == null || data.getSpawnerType() == null || data.getSpawnerType().isEmpty();
+  }
+
+  private String resolveSpawnerType(CreatureSpawner cs, SpawnerData data) {
     if (data != null && data.getSpawnerType() != null && !data.getSpawnerType().isEmpty()) {
       return data.getSpawnerType();
     }
 
-    if (block.getState() instanceof CreatureSpawner cs) {
+    if (cs != null) {
       String pdcType =
           cs.getPersistentDataContainer()
               .get(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING);
@@ -145,12 +151,12 @@ public class SpawnerBreak implements Listener {
     return "PIG";
   }
 
-  private int resolvePackedAmount(Block block, SpawnerData data) {
+  private int resolvePackedAmount(CreatureSpawner cs, SpawnerData data) {
     if (data != null) {
       return Math.max(1, data.getAmount());
     }
 
-    if (block.getState() instanceof CreatureSpawner cs) {
+    if (cs != null) {
       Integer pdcAmount =
           cs.getPersistentDataContainer()
               .get(SpawnersPlugin.SPAWNER_AMOUNT_KEY, PersistentDataType.INTEGER);

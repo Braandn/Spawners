@@ -12,11 +12,13 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 
 import de.braandn.utils.*;
@@ -61,7 +63,8 @@ public class SpawnersPlugin extends JavaPlugin {
 
   private Map<String, SpawnerData> spawnerCache;
   private Map<ChunkKey, Set<String>> chunkIndex;
-  private Map<String, LootTable> lootTableCache;
+  private Map<String, Optional<LootTable>> lootTableCache;
+  private Metrics metrics;
   private volatile Map<String, IntRange> xpRangeCache;
   private Set<String> fallbackLootTypes;
   private Set<String> warnedLootTypes;
@@ -144,7 +147,7 @@ public class SpawnersPlugin extends JavaPlugin {
     versionChecker = new VersionChecker(this);
     versionChecker.start();
 
-    Metrics metrics = new Metrics(this, 30568);
+    metrics = new Metrics(this, 30568);
   }
 
   @Override
@@ -152,6 +155,10 @@ public class SpawnersPlugin extends JavaPlugin {
     cancelChunkTasks();
     cancelSaveTask();
     Bukkit.getAsyncScheduler().cancelTasks(this);
+    if (metrics != null) {
+      metrics.shutdown();
+      metrics = null;
+    }
 
     if (persistenceService != null) {
       List<SpawnerRecord> finalSnapshots = new ArrayList<>();
@@ -534,10 +541,6 @@ public class SpawnersPlugin extends JavaPlugin {
       return;
     }
 
-    LootTable lootTable = resolveLootTable(spawnerType);
-    IntRange xpRange = resolveXpRange(spawnerType);
-    LootContext lootContext =
-        new LootContext.Builder(block.getLocation().add(0.5, 0.5, 0.5)).build();
     ThreadLocalRandom random = ThreadLocalRandom.current();
     long configuredSpawnInterval =
         Math.max(1L, getConfig().getLong("spawner.tick-interval-ticks", 400L));
@@ -547,6 +550,18 @@ public class SpawnersPlugin extends JavaPlugin {
     if (attempts <= 0) {
       return;
     }
+
+    LootTable lootTable = resolveLootTable(spawnerType);
+    IntRange xpRange = resolveXpRange(spawnerType);
+    LootContext[] lootContext = new LootContext[1];
+    Supplier<LootContext> lootContextSupplier =
+        () -> {
+          if (lootContext[0] == null) {
+            lootContext[0] =
+                new LootContext.Builder(block.getLocation().add(0.5, 0.5, 0.5)).build();
+          }
+          return lootContext[0];
+        };
 
     int maxItems = getConfig().getInt("spawner.max-items-per-spawner", 15000);
     long gainedXp = 0L;
@@ -559,7 +574,7 @@ public class SpawnersPlugin extends JavaPlugin {
         continue;
       }
 
-      Collection<ItemStack> drops = generateDrops(spawnerType, lootTable, lootContext, random);
+      Collection<ItemStack> drops = generateDrops(spawnerType, lootTable, lootContextSupplier, random);
       if (drops == null || drops.isEmpty()) {
         continue;
       }
@@ -607,7 +622,10 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   private Collection<ItemStack> generateDrops(
-      String spawnerType, LootTable lootTable, LootContext lootContext, ThreadLocalRandom random) {
+      String spawnerType,
+      LootTable lootTable,
+      Supplier<LootContext> lootContext,
+      ThreadLocalRandom random) {
     Collection<ItemStack> configuredDrops = dropCatalogService.generateDrops(spawnerType, random);
     if (configuredDrops != null) {
       return configuredDrops;
@@ -623,7 +641,7 @@ public class SpawnersPlugin extends JavaPlugin {
     }
 
     try {
-      return lootTable.populateLoot(random, lootContext);
+      return lootTable.populateLoot(random, lootContext.get());
     } catch (IllegalArgumentException ex) {
       fallbackLootTypes.add(normalizedType);
       if (warnedLootTypes.add(normalizedType)) {
@@ -707,16 +725,17 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   private LootTable resolveLootTable(String spawnerType) {
-    return lootTableCache.computeIfAbsent(
-        SpawnerTypes.canonicalType(spawnerType), this::lookupLootTable);
+    return lootTableCache
+        .computeIfAbsent(SpawnerTypes.canonicalType(spawnerType), this::lookupLootTable)
+        .orElse(null);
   }
 
-  private LootTable lookupLootTable(String normalizedType) {
+  private Optional<LootTable> lookupLootTable(String normalizedType) {
     String lookup = SpawnerTypes.lootTableType(normalizedType);
     try {
-      return LootTables.valueOf(lookup).getLootTable();
+      return Optional.ofNullable(LootTables.valueOf(lookup).getLootTable());
     } catch (IllegalArgumentException ex) {
-      return null;
+      return Optional.empty();
     }
   }
 
