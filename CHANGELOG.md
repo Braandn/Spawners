@@ -9,6 +9,7 @@
 - Fixed storage GUI item duplication and stale GUIs.
 - Limited spawner storage editing to one player at a time.
 - Made spawner placing and breaking respect cancellations by other plugins.
+- Fixed spawner stack and storage duplication cases.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 - Fixed spawner data loss on failed database reads and writes.
 - Fixed smaller GUI, config and update check issues.

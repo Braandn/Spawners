@@ -18,7 +18,7 @@ public class GUISession {
   private int page;
   private int pendingAmount;
   private String selectedStorageFilter;
-  private boolean storageSyncPending;
+  private volatile boolean storageSyncPending;
   private boolean storageReadOnly;
 
   public GUISession(String spawnerId, boolean owner, Type type, Inventory inventory) {

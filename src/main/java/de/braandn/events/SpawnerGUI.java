@@ -24,6 +24,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -95,6 +96,9 @@ public class SpawnerGUI implements Listener {
       plugin.trackGuiSession(player.getUniqueId(), session);
     }
     player.openInventory(inv);
+    if (player.getOpenInventory().getTopInventory() != inv) {
+      plugin.clearGuiSession(player.getUniqueId());
+    }
   }
 
   private static boolean isStorageEditedByOther(
@@ -102,14 +106,68 @@ public class SpawnerGUI implements Listener {
     for (UUID viewerId : plugin.getGuiViewers(spawnerId)) {
       if (viewerId.equals(playerId)) continue;
       GUISession other = plugin.getGuiSession(viewerId);
-      if (other != null
-          && other.getType() == GUISession.Type.STORAGE
-          && other.getSpawnerId().equals(spawnerId)
-          && canModify(other, plugin)) {
-        return true;
+      if (other == null
+          || other.getType() != GUISession.Type.STORAGE
+          || !other.getSpawnerId().equals(spawnerId)
+          || !canModify(other, plugin)) {
+        continue;
       }
+
+      Player viewer = Bukkit.getPlayer(viewerId);
+      if (viewer == null
+          || (Bukkit.isOwnedByCurrentRegion(viewer)
+              && viewer.getOpenInventory().getTopInventory() != other.getInventory())) {
+        plugin.clearGuiSession(viewerId);
+        continue;
+      }
+      return true;
     }
     return false;
+  }
+
+  /**
+   * Whether every pending storage edit of this spawner can be written to its data right now. A
+   * viewer owned by another region cannot be touched from here, so callers must back off.
+   */
+  public static boolean canFlushStorageSyncs(SpawnerData data) {
+    SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    for (UUID viewerId : plugin.getGuiViewers(data.getSpawnerId())) {
+      GUISession session = plugin.getGuiSession(viewerId);
+      if (session == null
+          || session.getType() != GUISession.Type.STORAGE
+          || !session.isStorageSyncPending()) {
+        continue;
+      }
+
+      Player viewer = Bukkit.getPlayer(viewerId);
+      if (viewer != null && !Bukkit.isOwnedByCurrentRegion(viewer)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Writes every pending storage edit into the data. Must run before the data is paid out, or the
+   * items an editor already took would be paid out a second time.
+   */
+  public static void flushStorageSyncs(SpawnerData data) {
+    SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    for (UUID viewerId : plugin.getGuiViewers(data.getSpawnerId())) {
+      GUISession session = plugin.getGuiSession(viewerId);
+      if (session == null
+          || session.getType() != GUISession.Type.STORAGE
+          || !session.isStorageSyncPending()) {
+        continue;
+      }
+
+      Player viewer = Bukkit.getPlayer(viewerId);
+      if (viewer == null || !Bukkit.isOwnedByCurrentRegion(viewer)) {
+        continue;
+      }
+      syncStoragePage(session, data);
+      session.setStorageSyncPending(false);
+    }
   }
 
   public static void openStackGui(Player player, SpawnerData data) {
@@ -310,6 +368,23 @@ public class SpawnerGUI implements Listener {
     plugin.clearGuiSession(player.getUniqueId());
   }
 
+  @EventHandler
+  public void onPlayerQuit(PlayerQuitEvent e) {
+    Player player = e.getPlayer();
+    SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    GUISession session = plugin.getGuiSession(player.getUniqueId());
+    if (session == null) return;
+
+    if (session.getType() == GUISession.Type.STORAGE) {
+      SpawnerData data = plugin.getSpawnerCache().get(session.getSpawnerId());
+      if (data != null && syncStoragePage(session, data)) {
+        refreshOpenSessions(data, player.getUniqueId());
+      }
+      session.setStorageSyncPending(false);
+    }
+    plugin.clearGuiSession(player.getUniqueId());
+  }
+
   private void handleMainClick(Player player, GUISession session, SpawnerData data, int slot) {
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
     int storageSlot = buttonSlot(plugin, "main-gui.storage");
@@ -499,6 +574,11 @@ public class SpawnerGUI implements Listener {
       return true;
     }
 
+    if (!canFlushStorageSyncs(data)) {
+      player.closeInventory();
+      return true;
+    }
+    flushStorageSyncs(data);
     SpawnerData.Payout payout = data.takeOne();
     if (payout == null) {
       player.closeInventory();
@@ -532,6 +612,11 @@ public class SpawnerGUI implements Listener {
       return;
     }
 
+    if (!canFlushStorageSyncs(data)) {
+      player.closeInventory();
+      return;
+    }
+    flushStorageSyncs(data);
     SpawnerData.Payout payout = data.takeAll();
     if (payout == null) {
       player.closeInventory();

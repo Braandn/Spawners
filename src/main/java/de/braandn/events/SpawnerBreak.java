@@ -4,6 +4,9 @@ import de.braandn.SpawnersPlugin;
 import de.braandn.utils.RemovalMode;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,6 +22,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
 public class SpawnerBreak implements Listener {
+
+  /** The mode is decided once at HIGH and reused at MONITOR (see onBlockBreakApplied). */
+  private final Map<BlockBreakEvent, RemovalMode> decisions =
+      Collections.synchronizedMap(new WeakHashMap<>());
 
   /**
    * Decides whether the break goes ahead and shapes the vanilla drops. Nothing irreversible happens
@@ -47,11 +54,18 @@ public class SpawnerBreak implements Listener {
       return;
     }
 
-    if (removalMode(plugin, unsafe) == RemovalMode.PROTECT) {
+    RemovalMode mode = removalMode(plugin, unsafe);
+    if (mode == RemovalMode.PROTECT) {
       e.setCancelled(true);
       SpawnerItem.sendConfiguredMessage(player, "messages.no-silktouch");
       return;
     }
+
+    if (mode == RemovalMode.DROP && data != null && !SpawnerGUI.canFlushStorageSyncs(data)) {
+      e.setCancelled(true);
+      return;
+    }
+    decisions.put(e, mode);
 
     e.setDropItems(false);
     e.setExpToDrop(0);
@@ -75,13 +89,12 @@ public class SpawnerBreak implements Listener {
       return;
     }
 
-    RemovalMode mode = removalMode(plugin, unsafe);
-    if (mode == RemovalMode.PROTECT) {
-      return;
-    }
+    RemovalMode mode =
+        decisions.remove(e) == RemovalMode.DESTROY ? RemovalMode.DESTROY : RemovalMode.DROP;
 
     SpawnerData.Payout payout = null;
     if (data != null) {
+      SpawnerGUI.flushStorageSyncs(data);
       payout = data.takeAll();
       if (payout == null) {
         return;
@@ -89,8 +102,10 @@ public class SpawnerBreak implements Listener {
     }
 
     if (mode == RemovalMode.DESTROY) {
-      plugin.unregisterSpawner(data.getSpawnerId());
-      SpawnerItem.sendConfiguredMessage(player, "messages.spawner-destroyed");
+      if (data != null) {
+        plugin.unregisterSpawner(data.getSpawnerId());
+        SpawnerItem.sendConfiguredMessage(player, "messages.spawner-destroyed");
+      }
       return;
     }
 
