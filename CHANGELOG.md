@@ -3,6 +3,7 @@
 ## [1.0.3] - Unreleased
 
 - Added Folia support.
+- Added Minecraft 26.2 and 26.3 support.
 - Added versioned `config.yml` migration.
 - Added `spawner.removal-behavior` to choose protect, drop or destroy per cause.
 - Changed the `spawner.removal-behavior` default to protect for custom spawners.
