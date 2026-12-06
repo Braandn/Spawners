@@ -1,5 +1,5 @@
 # Config schema version used for automatic migrations.
-config-version: 2
+config-version: 3
 
 spawner:
   # How often each active spawner is processed (smaller = more frequent updates).
@@ -84,8 +84,8 @@ messages:
     reload:
       no-permission: "&cYou do not have permission to do that."
       usage: "&cUsage: /%label% reload"
-      success: "&aMajesticSpawners reloaded successfully."
-      failure: "&cFailed to reload MajesticSpawners. Check console."
+      success: "&aSpawners reloaded successfully."
+      failure: "&cFailed to reload Spawners. Check console."
     give:
       no-permission: "&cYou do not have permission to do that."
       usage: "&cUsage: /%label% give <player> <type> [amount]"

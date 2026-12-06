@@ -32,7 +32,7 @@ class ConfigManagerTest {
     assertTrue(Files.exists(configPath));
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(2, config.getInt("config-version"));
+    assertEquals(3, config.getInt("config-version"));
     assertTrue(
         Files.readString(configPath)
             .contains("# Config schema version used for automatic migrations."));
@@ -55,7 +55,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(2, config.getInt("config-version"));
+    assertEquals(3, config.getInt("config-version"));
     assertEquals(40, config.getInt("spawner.processing-interval-ticks"));
     assertEquals(250, config.getInt("spawner.max-spawner-stack"));
     assertEquals(
@@ -82,7 +82,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(2, config.getInt("config-version"));
+    assertEquals(3, config.getInt("config-version"));
     assertEquals(30, config.getInt("spawner.processing-interval-ticks"));
     assertTrue(config.getBoolean("spawner.collect-xp"));
   }
@@ -124,7 +124,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(2, config.getInt("config-version"));
+    assertEquals(3, config.getInt("config-version"));
     assertEquals("protect", config.getString("spawner.removal-behavior.player-break"));
     assertEquals("protect", config.getString("spawner.removal-behavior.explosion"));
     assertEquals("protect", config.getString("spawner.removal-behavior.entity-change"));
@@ -154,7 +154,7 @@ class ConfigManagerTest {
     manager.ensureMainConfigUpToDate();
 
     YamlConfiguration config = loadYaml(configPath);
-    assertEquals(2, config.getInt("config-version"));
+    assertEquals(3, config.getInt("config-version"));
     assertEquals("destroy", config.getString("spawner.removal-behavior.explosion"));
     assertEquals("protect", config.getString("spawner.removal-behavior.player-break"));
     assertEquals("protect", config.getString("spawner.removal-behavior.entity-change"));
@@ -162,8 +162,63 @@ class ConfigManagerTest {
     assertTrue(!config.isSet("recipes"));
   }
 
+  @Test
+  void versionThreeMigrationRenamesOnlyUntouchedDefaultReloadMessages() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        config-version: 2
+        messages:
+          commands:
+            reload:
+              success: "&aMajesticSpawners reloaded successfully."
+              failure: "&cMajesticSpawners broke, see console."
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(3, config.getInt("config-version"));
+    assertEquals(
+        "&aSpawners reloaded successfully.", config.getString("messages.commands.reload.success"));
+    assertEquals(
+        "&cMajesticSpawners broke, see console.",
+        config.getString("messages.commands.reload.failure"));
+  }
+
+  @Test
+  void versionThreeMigrationRenamesBothDefaultReloadMessages() throws Exception {
+    Path configPath = tempDir.resolve("config.yml");
+    Files.writeString(
+        configPath,
+        """
+        config-version: 2
+        messages:
+          commands:
+            reload:
+              success: "&aMajesticSpawners reloaded successfully."
+              failure: "&cFailed to reload MajesticSpawners. Check console."
+        """);
+
+    ConfigManager manager = createManager(tempDir);
+    manager.ensureMainConfigUpToDate();
+
+    YamlConfiguration config = loadYaml(configPath);
+    assertEquals(
+        "&aSpawners reloaded successfully.", config.getString("messages.commands.reload.success"));
+    assertEquals(
+        "&cFailed to reload Spawners. Check console.",
+        config.getString("messages.commands.reload.failure"));
+  }
+
   private static ConfigManager createManager(Path dataFolder) {
-    return new ConfigManager(dataFolder.toFile(), bundledConfigSupplier(), LOGGER, List.of(new ConfigVersion1Migration(), new ConfigVersion2Migration()));
+    return new ConfigManager(dataFolder.toFile(), bundledConfigSupplier(), LOGGER, 
+        List.of(
+            new ConfigVersion1Migration(),
+            new ConfigVersion2Migration(),
+            new ConfigVersion3Migration()));
   }
 
   private static Supplier<InputStream> bundledConfigSupplier() {

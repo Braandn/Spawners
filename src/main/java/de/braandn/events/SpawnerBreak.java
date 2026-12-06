@@ -1,6 +1,7 @@
 package de.braandn.events;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.LegacyTags;
 import de.braandn.utils.RemovalMode;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
@@ -153,8 +154,10 @@ public class SpawnerBreak implements Listener {
 
     if (cs != null) {
       String pdcType =
-          cs.getPersistentDataContainer()
-              .get(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING);
+          LegacyTags.get(
+              cs.getPersistentDataContainer(),
+              SpawnersPlugin.SPAWNER_TYPE_KEY,
+              PersistentDataType.STRING);
       if (pdcType != null && !pdcType.isEmpty()) {
         return pdcType;
       }
@@ -173,8 +176,10 @@ public class SpawnerBreak implements Listener {
 
     if (cs != null) {
       Integer pdcAmount =
-          cs.getPersistentDataContainer()
-              .get(SpawnersPlugin.SPAWNER_AMOUNT_KEY, PersistentDataType.INTEGER);
+          LegacyTags.get(
+              cs.getPersistentDataContainer(),
+              SpawnersPlugin.SPAWNER_AMOUNT_KEY,
+              PersistentDataType.INTEGER);
       if (pdcAmount != null) {
         return Math.max(1, pdcAmount);
       }

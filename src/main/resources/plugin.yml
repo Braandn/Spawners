@@ -1,29 +1,45 @@
-name: MajesticSpawners
+name: Spawners
 main: de.braandn.SpawnersPlugin
 version: '${project.version}'
 authors: [braandn]
 api-version: "1.21"
 folia-supported: true
 commands:
-  majesticspawners:
-    description: MajesticSpawners administration commands.
-    usage: "/majesticspawners reload | /majesticspawners give <player> <type> [amount]"
-    aliases: [mspawners]
-    permission: majesticspawners.command
+  spawners:
+    description: Spawners administration commands.
+    usage: "/spawners reload | /spawners give <player> <type> [amount]"
+    aliases: [majesticspawners, mspawners]
+    permission: spawners.command
     permission-message: "&cYou do not have permission to use this command."
 permissions:
-  majesticspawners.command:
-    description: Allows using the MajesticSpawners base command.
+  spawners.command:
+    description: Allows using the Spawners base command.
     default: op
     children:
+      spawners.give: true
+      spawners.reload: true
+  spawners.give:
+    description: Allows giving Spawners custom spawner items.
+    default: false
+  spawners.reload:
+    description: Allows reloading Spawners config and drops.
+    default: false
+  spawners.update-notify:
+    description: Notifies the player on join when a new Spawners version is available.
+    default: op
+  majesticspawners.command:
+    description: Legacy alias of spawners.command
+    default: false
+    children:
+      spawners.command: true
       majesticspawners.give: true
       majesticspawners.reload: true
   majesticspawners.give:
-    description: Allows giving MajesticSpawners custom spawner items.
+    description: Legacy alias of spawners.give
     default: false
   majesticspawners.reload:
-    description: Allows reloading MajesticSpawners config and drops.
+    description: Legacy alias of spawners.reload
     default: false
   majesticspawners.update-notify:
-    description: Notifies the player on join when a new MajesticSpawners version is available.
-    default: op
+    description: Legacy alias of spawners.update-notify
+    default: false

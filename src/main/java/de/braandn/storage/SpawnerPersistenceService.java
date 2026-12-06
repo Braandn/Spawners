@@ -38,7 +38,7 @@ public final class SpawnerPersistenceService {
     this.executor =
         Executors.newSingleThreadExecutor(
             runnable -> {
-              Thread thread = new Thread(runnable, "MajesticSpawners-DB");
+              Thread thread = new Thread(runnable, "Spawners-DB");
               thread.setDaemon(true);
               return thread;
             });

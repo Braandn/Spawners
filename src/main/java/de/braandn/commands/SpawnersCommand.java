@@ -1,6 +1,7 @@
 package de.braandn.commands;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.Permissions;
 import de.braandn.utils.SpawnerItem;
 import de.braandn.utils.SpawnerTypes;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
@@ -17,19 +18,24 @@ import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-public class MajesticSpawnersCommand implements TabExecutor {
+public class SpawnersCommand implements TabExecutor {
 
-  private static final String RELOAD_PERMISSION = "majesticspawners.reload";
-  private static final String GIVE_PERMISSION = "majesticspawners.give";
+  private static final String NO_COMMAND_PERMISSION =
+      ChatColor.RED + "You do not have permission to use this command.";
 
   private final SpawnersPlugin plugin;
 
-  public MajesticSpawnersCommand(SpawnersPlugin plugin) {
+  public SpawnersCommand(SpawnersPlugin plugin) {
     this.plugin = plugin;
   }
 
   @Override
   public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+    if (!Permissions.has(sender, Permissions.COMMAND)) {
+      sender.sendMessage(NO_COMMAND_PERMISSION);
+      return true;
+    }
+
     if (args.length == 0) {
       sendUsage(sender, label);
       return true;
@@ -51,7 +57,7 @@ public class MajesticSpawnersCommand implements TabExecutor {
       return true;
     }
 
-    if (!sender.hasPermission(RELOAD_PERMISSION)) {
+    if (!Permissions.has(sender, Permissions.RELOAD)) {
       sendConfiguredMessage(sender, "reload.no-permission");
       return true;
     }
@@ -65,7 +71,7 @@ public class MajesticSpawnersCommand implements TabExecutor {
                 sendConfiguredMessage(sender, "reload.success");
               } catch (Exception ex) {
                 sendConfiguredMessage(sender, "reload.failure");
-                plugin.getLogger().severe("Could not reload MajesticSpawners.");
+                plugin.getLogger().severe("Could not reload Spawners.");
                 ex.printStackTrace();
               }
             });
@@ -74,7 +80,7 @@ public class MajesticSpawnersCommand implements TabExecutor {
   }
 
   private boolean handleGive(CommandSender sender, String label, String[] args) {
-    if (!sender.hasPermission(GIVE_PERMISSION)) {
+    if (!Permissions.has(sender, Permissions.GIVE)) {
       sendConfiguredMessage(sender, "give.no-permission");
       return true;
     }
@@ -173,10 +179,10 @@ public class MajesticSpawnersCommand implements TabExecutor {
 
   private void sendUsage(CommandSender sender, String label) {
     sendConfiguredMessage(sender, "help.header");
-    if (sender.hasPermission(RELOAD_PERMISSION)) {
+    if (Permissions.has(sender, Permissions.RELOAD)) {
       sendConfiguredMessage(sender, "help.reload", msg -> msg.replace("%label%", label));
     }
-    if (sender.hasPermission(GIVE_PERMISSION)) {
+    if (Permissions.has(sender, Permissions.GIVE)) {
       sendConfiguredMessage(sender, "help.give", msg -> msg.replace("%label%", label));
     }
   }
@@ -215,8 +221,8 @@ public class MajesticSpawnersCommand implements TabExecutor {
       case "reload.no-permission", "give.no-permission" ->
           ChatColor.RED + "You do not have permission to do that.";
       case "reload.usage" -> ChatColor.RED + "Usage: /%label% reload";
-      case "reload.success" -> ChatColor.GREEN + "MajesticSpawners reloaded successfully.";
-      case "reload.failure" -> ChatColor.RED + "Failed to reload MajesticSpawners. Check console.";
+      case "reload.success" -> ChatColor.GREEN + "Spawners reloaded successfully.";
+      case "reload.failure" -> ChatColor.RED + "Failed to reload Spawners. Check console.";
       case "give.usage" -> ChatColor.RED + "Usage: /%label% give <player> <type> [amount]";
       case "give.player-offline" -> ChatColor.RED + "That player must be online.";
       case "give.invalid-type" -> ChatColor.RED + "Invalid spawner type: %type%";
@@ -238,18 +244,22 @@ public class MajesticSpawnersCommand implements TabExecutor {
   @Override
   public List<String> onTabComplete(
       CommandSender sender, Command command, String alias, String[] args) {
+    if (!Permissions.has(sender, Permissions.COMMAND)) {
+      return List.of();
+    }
+
     if (args.length == 1) {
       List<String> subcommands = new ArrayList<>();
-      if (sender.hasPermission(RELOAD_PERMISSION)) {
+      if (Permissions.has(sender, Permissions.RELOAD)) {
         subcommands.add("reload");
       }
-      if (sender.hasPermission(GIVE_PERMISSION)) {
+      if (Permissions.has(sender, Permissions.GIVE)) {
         subcommands.add("give");
       }
       return filterByPrefix(subcommands, args[0]);
     }
 
-    if (!args[0].equalsIgnoreCase("give") || !sender.hasPermission(GIVE_PERMISSION)) {
+    if (!args[0].equalsIgnoreCase("give") || !Permissions.has(sender, Permissions.GIVE)) {
       return List.of();
     }
 

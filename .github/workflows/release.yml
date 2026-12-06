@@ -1,4 +1,4 @@
-name: Release Majestic Spawners
+name: Release Spawners
 on:
   push:
     tags:
@@ -95,7 +95,7 @@ jobs:
       shell: bash
       run: |
         mkdir -p target/release
-        built_jar="$(find target -maxdepth 1 -type f -name 'MajesticSpawners*.jar' ! -name 'original-*' | head -n 1)"
+        built_jar="$(find target -maxdepth 1 -type f -name 'Spawners*.jar' ! -name 'original-*' | head -n 1)"
 
         if [[ -z "$built_jar" ]]; then
           echo "No built JAR was found in target/."

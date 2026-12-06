@@ -5,15 +5,15 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>de.braandn</groupId>
-    <artifactId>MajesticSpawners</artifactId>
+    <artifactId>Spawners</artifactId>
     <version>${revision}</version>
     <packaging>jar</packaging>
 
-    <name>MajesticSpawners</name>
+    <name>Spawners</name>
     <description>Spawners plugin.</description>
 
     <properties>
-        <revision>1.0.2</revision>
+        <revision>2.0.0</revision>
         <mc.version>1.21.11</mc.version>
         <java.version>21</java.version>
         <maven.compiler.source>${java.version}</maven.compiler.source>

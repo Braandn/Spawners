@@ -72,8 +72,10 @@ public class SpawnerItem {
       return false;
     }
 
-    return meta.getPersistentDataContainer()
-        .has(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING);
+    return LegacyTags.has(
+        meta.getPersistentDataContainer(),
+        SpawnersPlugin.SPAWNER_TYPE_KEY,
+        PersistentDataType.STRING);
   }
 
   public static String getSpawnerType(ItemStack item) {
@@ -86,8 +88,10 @@ public class SpawnerItem {
       return null;
     }
 
-    return meta.getPersistentDataContainer()
-        .get(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING);
+    return LegacyTags.get(
+        meta.getPersistentDataContainer(),
+        SpawnersPlugin.SPAWNER_TYPE_KEY,
+        PersistentDataType.STRING);
   }
 
   public static int getSpawnerAmount(ItemStack item) {
@@ -97,14 +101,18 @@ public class SpawnerItem {
 
     ItemMeta meta = item.getItemMeta();
     if (meta == null
-        || !meta.getPersistentDataContainer()
-            .has(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING)) {
+        || !LegacyTags.has(
+            meta.getPersistentDataContainer(),
+            SpawnersPlugin.SPAWNER_TYPE_KEY,
+            PersistentDataType.STRING)) {
       return 1;
     }
 
     Integer amount =
-        meta.getPersistentDataContainer()
-            .get(SpawnersPlugin.SPAWNER_AMOUNT_KEY, PersistentDataType.INTEGER);
+        LegacyTags.get(
+            meta.getPersistentDataContainer(),
+            SpawnersPlugin.SPAWNER_AMOUNT_KEY,
+            PersistentDataType.INTEGER);
     return amount == null ? 1 : Math.max(1, amount);
   }
 
@@ -130,6 +138,7 @@ public class SpawnerItem {
             SpawnersPlugin.PLACED_OWNER_KEY,
             PersistentDataType.STRING,
             ownerUuid == null ? "" : ownerUuid);
+    LegacyTags.migrate(spawner.getPersistentDataContainer());
   }
 
   public static boolean isCustomSpawnerBlock(CreatureSpawner spawner) {
@@ -138,9 +147,10 @@ public class SpawnerItem {
     }
 
     Byte marker =
-        spawner
-            .getPersistentDataContainer()
-            .get(SpawnersPlugin.PLACED_CUSTOM_KEY, PersistentDataType.BYTE);
+        LegacyTags.get(
+            spawner.getPersistentDataContainer(),
+            SpawnersPlugin.PLACED_CUSTOM_KEY,
+            PersistentDataType.BYTE);
     return marker != null && marker == (byte) 1;
   }
 
@@ -152,9 +162,24 @@ public class SpawnerItem {
       return;
     }
 
+    LegacyTags.migrate(cs.getPersistentDataContainer());
     cs.getPersistentDataContainer()
         .set(SpawnersPlugin.SPAWNER_AMOUNT_KEY, PersistentDataType.INTEGER, Math.max(1, amount));
     cs.update(true);
+  }
+
+  /** Moves legacy tags of a placed spawner to the current keys. */
+  public static void migrateLegacyBlockTags(Block block) {
+    if (block == null
+        || block.getType() != Material.SPAWNER
+        || !(block.getState(false) instanceof CreatureSpawner live)
+        || !LegacyTags.hasLegacy(live.getPersistentDataContainer())) {
+      return;
+    }
+    if (block.getState() instanceof CreatureSpawner cs
+        && LegacyTags.migrate(cs.getPersistentDataContainer())) {
+      cs.update(true);
+    }
   }
 
   public static String getConfiguredMessage(String path) {

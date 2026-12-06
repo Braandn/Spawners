@@ -31,7 +31,10 @@ public class ConfigManager {
         plugin.getDataFolder(),
         () -> plugin.getResource(CONFIG_FILE_NAME),
         plugin.getLogger(),
-        List.of(new ConfigVersion1Migration(), new ConfigVersion2Migration()));
+        List.of(
+            new ConfigVersion1Migration(),
+            new ConfigVersion2Migration(),
+            new ConfigVersion3Migration()));
   }
 
   ConfigManager(

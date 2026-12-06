@@ -1,15 +1,27 @@
 # Changelog
 
-## [1.0.3] - Unreleased
+## [2.0.0] - Unreleased
+
+### Breaking changes
+
+- Renamed the plugin to Spawners; plugins that `depend` or `softdepend` on `MajesticSpawners` must update.
+- Renamed the jar to `Spawners-<mc version>.jar`.
+- Delete the old MajesticSpawners jar before starting.
+- Moved the data folder to `plugins/Spawners` automatically.
+- Changed the main command to `/spawners`; the old aliases still work.
+- Changed permissions to `spawners.*`; `majesticspawners.*` is still accepted.
+- Changed the `spawner.removal-behavior` default to protect for custom spawners.
+- Limited spawner storage editing to one player at a time.
+- Made spawner placing and breaking respect cancellations by other plugins.
+
+### Changes
 
 - Added Folia support.
 - Added Minecraft 26.2 and 26.3 support.
-- Added versioned `config.yml` migration.
+- Added versioned `config.yml` migration (config version `3`).
+- Added migration of old item and block tags, the data folder (with database backup) and default messages.
 - Added `spawner.removal-behavior` to choose protect, drop or destroy per cause.
-- Changed the `spawner.removal-behavior` default to protect for custom spawners.
 - Fixed storage GUI item duplication and stale GUIs.
-- Limited spawner storage editing to one player at a time.
-- Made spawner placing and breaking respect cancellations by other plugins.
 - Fixed spawner stack and storage duplication cases.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 - Fixed spawner data loss on failed database reads and writes.

@@ -1,6 +1,7 @@
 package de.braandn.events;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.LegacyTags;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
 import de.braandn.utils.SpawnerTypes;
@@ -72,7 +73,8 @@ public class ChunksLoading implements Listener {
     PersistentDataContainer pdc = spawner.getPersistentDataContainer();
     String owner = data.getOwnerUuid() == null ? "" : data.getOwnerUuid();
     Byte marker = pdc.get(SpawnersPlugin.PLACED_CUSTOM_KEY, PersistentDataType.BYTE);
-    return marker != null
+    return !LegacyTags.hasLegacy(pdc)
+        && marker != null
         && marker == (byte) 1
         && SpawnerTypes.canonicalType(data.getSpawnerType())
             .equals(pdc.get(SpawnersPlugin.SPAWNER_TYPE_KEY, PersistentDataType.STRING))

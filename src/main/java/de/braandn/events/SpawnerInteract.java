@@ -1,6 +1,7 @@
 package de.braandn.events;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.LegacyTags;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
 import de.braandn.utils.SpawnerTypes;
@@ -41,6 +42,8 @@ public class SpawnerInteract implements Listener {
       return;
     }
 
+    SpawnerItem.migrateLegacyBlockTags(block);
+
     Player player = e.getPlayer();
     boolean isOwner = player.getUniqueId().toString().equals(data.getOwnerUuid());
     String access = plugin.getConfig().getString("spawner.non-owner-access", "normal");
@@ -50,6 +53,9 @@ public class SpawnerInteract implements Listener {
     }
 
     ItemStack hand = player.getInventory().getItemInMainHand();
+    if (LegacyTags.migrate(hand)) {
+      player.getInventory().setItemInMainHand(hand);
+    }
     if (SpawnerItem.isCustomSpawner(hand)
         && SpawnerTypes.sameType(data.getSpawnerType(), SpawnerItem.getSpawnerType(hand))) {
       if (!canModify(isOwner, access)) {

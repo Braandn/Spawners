@@ -20,12 +20,11 @@ import net.kyori.adventure.text.format.TextDecoration;
 
 public class VersionChecker {
 
-  private static final String GITHUB_REPO = "Braandn/Majestic-Spawners";
+  private static final String GITHUB_REPO = "Braandn/Spawners";
   private static final String API_URL =
       "https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest";
 
   private static final long CHECK_INTERVAL_HOURS = 24L;
-  private static final String NOTIFY_PERMISSION = "majesticspawners.update-notify";
 
   private final SpawnersPlugin plugin;
 
@@ -106,7 +105,7 @@ public class VersionChecker {
 
   public void notifyIfOutdated(Player player) {
     UpdateInfo update = availableUpdate;
-    if (update == null || !player.hasPermission(NOTIFY_PERMISSION)) return;
+    if (update == null || !Permissions.has(player, Permissions.UPDATE_NOTIFY)) return;
 
     Component message =
         Component.text("[" + plugin.getName() + "] ", NamedTextColor.WHITE)

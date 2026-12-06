@@ -35,8 +35,9 @@ import org.bukkit.loot.LootTable;
 import org.bukkit.loot.LootTables;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import de.braandn.commands.MajesticSpawnersCommand;
+import de.braandn.commands.SpawnersCommand;
 import de.braandn.events.ChunksLoading;
+import de.braandn.events.LegacyItemMigration;
 import de.braandn.events.PlayerJoin;
 import de.braandn.events.SpawnerBreak;
 import de.braandn.events.SpawnerGUI;
@@ -52,7 +53,12 @@ import de.braandn.storage.SpawnerRecord;
 
 public class SpawnersPlugin extends JavaPlugin {
 
+  private static final String OLD_JAR_MESSAGE =
+      "The old MajesticSpawners plugin is still installed. Delete its jar from the plugins folder "
+          + "and restart; both plugins must not run together. Disabling.";
+
   private static SpawnersPlugin instance;
+  private String startupBlocker;
   private VersionChecker versionChecker;
   private ConfigManager configManager;
 
@@ -83,7 +89,37 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   @Override
+  public void onLoad() {
+    if (isLegacyPluginLoaded()) {
+      startupBlocker = OLD_JAR_MESSAGE;
+      return;
+    }
+
+    if (LegacyDataFolder.migrate(getDataFolder().toPath(), getLogger())
+        == LegacyDataFolder.Result.BLOCKED) {
+      startupBlocker =
+          "The data folder of the old MajesticSpawners plugin could not be moved to "
+              + getDataFolder()
+              + " (see the messages above). Move or merge it by hand, then restart. Disabling so "
+              + "the plugin does not start with empty data.";
+    }
+  }
+
+  private boolean isLegacyPluginLoaded() {
+    return Bukkit.getPluginManager().getPlugin(LegacyDataFolder.LEGACY_NAME) != null;
+  }
+
+  @Override
   public void onEnable() {
+    if (startupBlocker == null && isLegacyPluginLoaded()) {
+      startupBlocker = OLD_JAR_MESSAGE;
+    }
+    if (startupBlocker != null) {
+      getLogger().severe(startupBlocker);
+      Bukkit.getPluginManager().disablePlugin(this);
+      return;
+    }
+
     instance = this;
     configManager = new ConfigManager(this);
     try {
@@ -125,6 +161,7 @@ public class SpawnersPlugin extends JavaPlugin {
     }
 
     Bukkit.getPluginManager().registerEvents(new PlayerJoin(), this);
+    Bukkit.getPluginManager().registerEvents(new LegacyItemMigration(this), this);
     Bukkit.getPluginManager().registerEvents(new ChunksLoading(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerBreak(), this);
     Bukkit.getPluginManager().registerEvents(new SpawnerPlace(), this);
@@ -134,10 +171,10 @@ public class SpawnersPlugin extends JavaPlugin {
     Bukkit.getPluginManager().registerEvents(new SpawnerSpawnControl(), this);
     Bukkit.getPluginManager().registerEvents(spawnerRecipeService, this);
 
-    if (getCommand("majesticspawners") != null) {
-      MajesticSpawnersCommand command = new MajesticSpawnersCommand(this);
-      getCommand("majesticspawners").setExecutor(command);
-      getCommand("majesticspawners").setTabCompleter(command);
+    if (getCommand("spawners") != null) {
+      SpawnersCommand command = new SpawnersCommand(this);
+      getCommand("spawners").setExecutor(command);
+      getCommand("spawners").setTabCompleter(command);
     }
 
     spawnerRecipeService.registerConfiguredRecipes();
