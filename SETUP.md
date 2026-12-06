@@ -1,150 +1,79 @@
-# MajesticSpawners Setup Guide
+# Spawners Setup Guide
 
-This guide covers installation, configuration, admin commands, and balancing for MajesticSpawners.
+Overview: [README](README.md).
 
-If you want the plugin overview first, read the main [README](https://github.com/Braandn/MajesticSpawners/blob/main/README.md).
+## Requirements
 
-## Server Requirements
+- Paper or Folia: `1.21.11` (Java 21), or `26.1.1`, `26.2`, `26.3` (Java 25)
 
-- Paper `1.21+`
-- Java `21`
+## Installation
 
-## Quick Start
+1. Download or build `Spawners-<mc version>.jar` and put it in `plugins/`.
+2. Start the server once to generate the files.
+3. Edit `config.yml` and `drops.yml`.
+4. Run `/spawners reload`, or restart.
+5. Give spawners: `/spawners give Steve ZOMBIE` or `/spawners give Alex WITHER_SKELETON 25`.
 
-1. Build or download `MajesticSpawners.jar`.
-2. Move the jar into your server's `plugins` folder.
-3. Start the server once so MajesticSpawners generates its files.
-4. Stop the server.
-5. Edit `plugins/MajesticSpawners/config.yml` and `plugins/MajesticSpawners/drops.yml`.
-6. Start the server again.
+The plugin checks GitHub for new releases every 24 hours and tells players with `spawners.update-notify` on join. It also reports anonymous bStats metrics.
 
-After changing the configuration, you can reload it with:
+### Upgrading from MajesticSpawners
 
-```text
-/majesticspawners reload
-```
+The data folder, spawner items and permissions migrate automatically. Plugins that depend on the name `MajesticSpawners` must be updated to `Spawners`.
 
-## Installation Walkthrough
+## How it works
 
-### 1. Install the jar
+- A placed custom spawner has an owner, mob type, stack size, storage and XP pool. It spawns no mobs.
+- Spawners only produce while their chunk is loaded.
+- Right-click opens the GUI to collect loot and XP, add a matching spawner, or take spawners out of the stack.
+- A stack is one block with one owner, one storage and one XP pool.
+- When the last spawner is removed, stored items and XP are dropped.
+- `spawners.db` stores location, owner, type, stack size, XP and storage.
 
-Place `MajesticSpawners.jar` into:
+## Config
 
-```text
-plugins/
-```
+All files are in `plugins/Spawners/`: `config.yml`, `drops.yml` and `spawners.db` (spawner data, generated).
 
-### 2. Generate the plugin files
-
-Start the server once. The plugin will create:
-
-```text
-plugins/MajesticSpawners/config.yml
-plugins/MajesticSpawners/drops.yml
-plugins/MajesticSpawners/spawners.db
-```
-
-### 3. Configure your economy and gameplay
-
-Most servers should review these values before going live:
-
-- `spawner.max-spawner-stack`
-- `spawner.max-items-per-spawner`
-- `spawner.tick-interval-ticks`
-- `spawner.collect-xp`
-- `spawner.silktouch-needed`
-- `spawner.non-owner-access`
-- `recipes.type-change.enabled`
-
-### 4. Give players their first custom spawners
-
-Use:
-
-```text
-/majesticspawners give <player> <type> [amount]
-```
-
-Examples:
-
-```text
-/majesticspawners give Steve ZOMBIE
-/majesticspawners give Alex WITHER_SKELETON 25
-```
-
-### 5. Reload after config edits
-
-Use:
-
-```text
-/majesticspawners reload
-```
-
-For major edits, a full restart is still the safest choice before production use.
-
-## How MajesticSpawners Works
-
-MajesticSpawners does not use vanilla mob-farm behavior for managed spawners. Instead:
-
-1. Players place a custom spawner item created by the plugin.
-2. That block becomes a managed spawner with an owner, mob type, stack amount, storage, and XP pool.
-3. While the chunk is loaded, the plugin generates loot and XP over time.
-4. Players right-click the spawner to open the GUI.
-5. They collect loot, collect XP, add matching spawners, or remove spawners from the stack based on permissions.
-
-Important: managed spawners only produce while their chunk is loaded.
-
-## First Config Pass
-
-### `config.yml`
-
-Location:
-
-```text
-plugins/MajesticSpawners/config.yml
-```
-
-Core defaults:
+### config.yml
 
 ```yml
+config-version: 3          # migrated automatically, do not edit
 spawner:
-  processing-interval-ticks: 20
-  tick-interval-ticks: 400
-  save-interval-seconds: 60
-  max-items-per-spawner: 15000
-  max-spawner-stack: 500
-  silktouch-needed: true
-  collect-xp: true
-  non-owner-access: "normal"
+  processing-interval-ticks: 20   # how often each loaded chunk is processed
+  tick-interval-ticks: 400        # ticks per spawn cycle per spawner, higher is slower
+  save-interval-seconds: 60       # how often changed spawners are saved
+  max-items-per-spawner: 15000    # stored items, extra loot is discarded
+  max-spawner-stack: 500          # max stack size of one placed spawner
+  silktouch-needed: true          # Silk Touch required to mine a custom spawner
+  removal-behavior:
+    player-break: protect
+    explosion: protect
+    entity-change: protect
+  collect-xp: true                # show the XP button in the GUI
+  non-owner-access: "normal"      # normal, view-only or blocked
   xp-ranges: {}
 ```
 
-Recommended starting interpretation:
+`non-owner-access`: `normal` is full access, `view-only` lets others browse, `blocked` stops them opening it.
 
-- `processing-interval-ticks`: how often active managed spawners are processed
-- `tick-interval-ticks`: the main pacing value for how quickly one logical spawner generates rewards
-- `save-interval-seconds`: how often dirty spawner data is queued for persistence
-- `max-items-per-spawner`: total stored item count before extra loot is discarded
-- `max-spawner-stack`: maximum logical size of one placed stack
-- `silktouch-needed`: requires Silk Touch for survival players to mine managed spawners
-- `collect-xp`: shows or hides the XP collection button in the GUI
-- `non-owner-access`: controls whether other players can use someone else's spawner
+`removal-behavior` applies to custom spawners that are removed without a normal Silk Touch break:
 
-Valid `non-owner-access` values:
+- `player-break`: a player breaks it without Silk Touch (only used when `silktouch-needed` is true)
+- `explosion`: TNT, creepers, beds, respawn anchors and other explosions
+- `entity-change`: an entity changes the block, such as a Wither
 
-- `normal`
-- `view-only`
-- `blocked`
+Each cause takes one value:
 
-### XP overrides
+- `protect`: the block stays and nothing changes
+- `drop`: the spawner item (full stack), stored loot and XP drop
+- `destroy`: the block is removed and the stack, loot and XP are lost
 
-`spawner.xp-ranges` supports these formats:
+Vanilla spawners are not affected.
 
-- `5`
-- `"3-6"`
-- `[3, 6]`
-- `{ min: 3, max: 6 }`
+Other sections in `config.yml`: `spawner-item`, `messages`, `main-gui`, `storage-gui`, `confirm-gui` and `stack-gui`. They hold item names, messages and GUI layouts (slots, names, lore, materials). Colour codes use `&`.
 
-Example:
+### XP ranges
+
+`spawner.xp-ranges` accepts `5`, `"3-6"`, `[3, 6]` or `{ min: 3, max: 6 }`:
 
 ```yml
 spawner:
@@ -154,15 +83,7 @@ spawner:
     WITHER: 50
 ```
 
-### `drops.yml`
-
-Location:
-
-```text
-plugins/MajesticSpawners/drops.yml
-```
-
-Example:
+### drops.yml
 
 ```yml
 drops:
@@ -174,192 +95,73 @@ drops:
       chance: 2.5
 ```
 
-Each drop entry supports:
+- `amount`: `2`, `"1-3"`, `"1..3"`, `[1, 3]` or `{ min: 1, max: 3 }`
+- `chance` (optional, percent): `35`, `"35"`, `"35%"` or `0.35`. Values from `0` to `1` are multiplied by 100, so `0.35` is 35% and `1` is 100%. Without `chance` the drop is always rolled. A `chance` of 0 or less removes the entry.
+- Mob type missing: the Paper loot table is used, with hardcoded fallback drops for some types.
+- Mob type set to `[]`: no item drops, so the spawner only gives XP.
 
-- `material`
-- `amount`
-- `chance` (optional)
+### Recipes
 
-Supported `amount` formats:
+`recipes.type-change` lets players convert a base spawner into a typed spawner. Default:
 
-- `2`
-- `"1-3"`
-- `"1..3"`
-- `[1, 3]`
-- `{ min: 1, max: 3 }`
-
-Supported `chance` formats:
-
-- `35`
-- `"35"`
-- `0.35`
-- `"35%"`
-
-Rules:
-
-- If `chance` is omitted, the drop is always rolled.
-- Values between `0` and `1` are treated as percentages of `100`.
-
-### Missing mob entry vs `[]`
-
-These are different on purpose:
-
-- Missing mob entry: the plugin tries the Paper loot table first, then falls back to emergency hardcoded drops for supported types.
-- Present mob entry with `[]`: the spawner generates no item drops.
-
-This makes it easy to create:
-
-- custom drop tables
-- mostly vanilla-like drops
-- XP-only spawners
-
-## Recipes
-
-MajesticSpawners can let players convert a base spawner into a typed custom spawner through `recipes.type-change`.
-
-Important options:
-
-- `enabled`
-- `allow-base-input`
-- `main`
-- `overrides`
-
-Valid `allow-base-input` values:
-
-- `VANILLA_ONLY`
-- `VANILLA_OR_SINGLE_CUSTOM`
-- `CUSTOM_ONLY`
-
-Example use case:
-
-- Keep the default recipe for most spawners.
-- Add overrides for premium or rare spawners such as `WITHER_SKELETON`.
-
-## Commands
-
-```text
-/majesticspawners reload
-/majesticspawners give <player> <type> [amount]
-/mspawners reload
-/mspawners give <player> <type> [amount]
+```yml
+recipes:
+  type-change:
+    enabled: true
+    allow-base-input: "VANILLA_OR_SINGLE_CUSTOM"
+    main:
+      enabled: true
+      shape: ["XEX", "NSN", "XNX"]
+      ingredients:
+        X: "AIR"
+        E: "ANY_SPAWN_EGG"
+        N: "NETHER_STAR"
+        S: "SPAWNER_BASE"
 ```
 
-### Reload
+- `ANY_SPAWN_EGG` sets the result type from the egg. `SPAWNER_BASE` is the spawner being converted.
+- `allow-base-input`: `VANILLA_ONLY` accepts only vanilla spawners, `VANILLA_OR_SINGLE_CUSTOM` also accepts a custom spawner with amount 1, `CUSTOM_ONLY` accepts only a custom spawner with amount 1.
+- `overrides` define a separate recipe for one type with `result-type`, `shape` and `ingredients`. The default has one for `WITHER_SKELETON` using a Wither Skeleton Skull.
 
-`/majesticspawners reload` refreshes:
+## Commands and permissions
 
-- `config.yml`
-- `drops.yml`
-- recipe registrations
-- cached XP ranges
-- open GUI rendering
+`/spawners` has the aliases `/majesticspawners` and `/mspawners`.
 
-### Give
+- `/spawners reload` reloads `config.yml` (including migration), `drops.yml`, XP ranges, recipes, the processing and save tasks and open GUIs.
+- `/spawners give <player> <type> [amount]` gives a custom spawner. The player must be online, `amount` defaults to 1 and must be from 1 to `spawner.max-spawner-stack`. A full inventory drops the item at the player's feet.
 
-`/majesticspawners give <player> <type> [amount]`
+| Permission | Default | Note |
+| --- | --- | --- |
+| `spawners.command` | op | Grants `spawners.give` and `spawners.reload` |
+| `spawners.give` | false | `/spawners give` |
+| `spawners.reload` | false | `/spawners reload` |
+| `spawners.update-notify` | op | Update message on join |
 
-- `<player>` must be online
-- `<type>` must be a supported living mob type
-- `[amount]` defaults to `1`
-- amount must be between `1` and `spawner.max-spawner-stack`
+The old `majesticspawners.*` nodes are still accepted.
 
-If the target inventory is full, the custom spawner item is dropped at the player's feet.
+## Spawner types
 
-## Permissions
+Every living `EntityType` is accepted except `PLAYER` and `UNKNOWN`. The aliases `MUSHROOM_COW` (`MOOSHROOM`), `PIG_ZOMBIE` (`ZOMBIFIED_PIGLIN`) and `SNOWMAN` (`SNOW_GOLEM`) also work.
 
-```text
-majesticspawners.command
-majesticspawners.give
-majesticspawners.reload
-```
+## Building
 
-Defaults from `plugin.yml`:
-
-- `majesticspawners.command`: `op`
-- `majesticspawners.give`: `false`
-- `majesticspawners.reload`: `false`
-
-`majesticspawners.command` also grants:
-
-- `majesticspawners.give`
-- `majesticspawners.reload`
-
-## Supported Spawner Types
-
-MajesticSpawners accepts every living `EntityType` except `PLAYER` and `UNKNOWN`.
-
-Alias handling includes:
-
-- `MUSHROOM_COW` -> `MOOSHROOM`
-- `PIG_ZOMBIE` -> `ZOMBIFIED_PIGLIN`
-- `SNOWMAN` -> `SNOW_GOLEM`
-
-## Player-Facing Notes
-
-- Managed spawners store loot and XP internally instead of filling the area with mobs.
-- A stacked spawner acts as one block with one owner, one shared storage inventory, and one shared XP pool.
-- Matching custom spawners can be added into an existing placed stack.
-- Players can remove one spawner or the full stack through the stack GUI.
-- If the final spawner is removed, stored items and XP are dropped.
-
-## Persistence
-
-Spawner data is saved in:
-
-```text
-plugins/MajesticSpawners/spawners.db
-```
-
-Stored data includes:
-
-- world location
-- owner UUID
-- mob type
-- placed stack amount
-- stored XP
-- stored inventory contents
-
-## Build From Source
-
-Requirements:
-
-- Java `21`
-- Maven
-
-Build with:
+Java 21 and Maven. The default build targets Minecraft 1.21.11:
 
 ```bash
-mvn -q -DskipTests package
+mvn clean package
 ```
 
-Output:
+Output: `target/Spawners-1.21.11.jar`. For 26.x use Java 25 and override the properties:
 
-```text
-target/MajesticSpawners.jar
+```bash
+mvn clean package -Dpaper.version=26.3.build.273-stable -Dmc.version=26.3 -Djava.version=25
 ```
+
+Output: `target/Spawners-26.3.jar`.
 
 ## Troubleshooting
 
-### Spawners are not producing
-
-Check these first:
-
-- the spawner was created by MajesticSpawners, not as a plain vanilla item
-- the chunk is loaded
-- `drops.yml` is not set to `[]` for that mob unless you want XP-only behavior
-- item storage is not full
-
-### Players cannot break their spawners
-
-Check:
-
-- `spawner.silktouch-needed`
-- whether the player is in Creative mode
-- whether they are using a Silk Touch pickaxe
-
-### Non-owners cannot access a spawner
-
-Review:
-
-- `spawner.non-owner-access`
-- whether your intended behavior is `normal`, `view-only`, or `blocked`
+- Not producing: the chunk is not loaded, the item was a plain vanilla spawner, the mob is set to `[]` in `drops.yml`, or storage is full.
+- Player cannot break a spawner: `spawner.silktouch-needed` is on and they have no Silk Touch pickaxe, or `removal-behavior.player-break` is `protect`.
+- Non-owner cannot open a spawner: `spawner.non-owner-access` is `blocked`.
+- Non-owner can only browse: `spawner.non-owner-access` is `view-only`.
