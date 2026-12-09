@@ -25,7 +25,8 @@ public final class LegacyTags {
   private record Tag<T>(NamespacedKey current, NamespacedKey legacy, PersistentDataType<?, T> type) {
 
     static <T> Tag<T> of(NamespacedKey current, PersistentDataType<?, T> type) {
-      return new Tag<>(current, parseLegacy(current), type);
+      return new Tag<>(
+          current, NamespacedKey.fromString(LEGACY_NAMESPACE + ":" + current.getKey()), type);
     }
 
     boolean migrate(PersistentDataContainer pdc) {
@@ -56,10 +57,6 @@ public final class LegacyTags {
   }
 
   private LegacyTags() {}
-
-  private static NamespacedKey parseLegacy(NamespacedKey current) {
-    return NamespacedKey.fromString(LEGACY_NAMESPACE + ":" + current.getKey());
-  }
 
   private static NamespacedKey legacyOf(NamespacedKey current) {
     return Tags.LEGACY_BY_CURRENT.get(current);

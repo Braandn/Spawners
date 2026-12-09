@@ -144,10 +144,6 @@ public class SpawnerRemoval implements Listener {
     if (block.getType() != Material.SPAWNER || newType == Material.SPAWNER) {
       return null;
     }
-    return findActiveData(plugin, block);
-  }
-
-  private static SpawnerData findActiveData(SpawnersPlugin plugin, Block block) {
     String spawnerId =
         SpawnerData.buildId(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     SpawnerData data = plugin.getSpawnerCache().get(spawnerId);
