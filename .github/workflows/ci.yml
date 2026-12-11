@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.mc_version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - paper_version: '1.21.11-R0.1-SNAPSHOT'
+            mc_version: '1.21.11'
+            java_version: '21'
+          - paper_version: '26.1.1.build.14-alpha'
+            mc_version: '26.1.1'
+            java_version: '25'
+          - paper_version: '26.2.build.135-stable'
+            mc_version: '26.2'
+            java_version: '25'
+          - paper_version: '26.3.build.273-stable'
+            mc_version: '26.3'
+            java_version: '25'
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Set up JDK ${{ matrix.java_version }}
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ matrix.java_version }}
+        distribution: 'temurin'
+        cache: maven
+
+    - name: Build and test with Maven
+      run: >
+        mvn -B clean package
+        -Dpaper.version=${{ matrix.paper_version }}
+        -Dmc.version=${{ matrix.mc_version }}
+        -Djava.version=${{ matrix.java_version }}
