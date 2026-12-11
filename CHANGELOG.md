@@ -25,6 +25,7 @@
 - Fixed spawner stack and storage duplication cases.
 - Fixed orphaned spawner data after unsafe breaks, explosions and Wither damage.
 - Fixed spawner data loss on failed database reads and writes.
+- Fixed spawner XP values to match vanilla and split XP payouts into capped orb batches.
 - Fixed smaller GUI, config and update check issues.
 - Improved performance of spawner ticking, placing, breaking and chunk loading.
 

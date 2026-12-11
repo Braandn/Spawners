@@ -1,6 +1,7 @@
 package de.braandn.events;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.ExperienceOrbs;
 import de.braandn.utils.RemovalMode;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
@@ -14,7 +15,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -181,8 +181,7 @@ public class SpawnerRemoval implements Listener {
     }
 
     if (payout.experience() > 0) {
-      int xp = (int) Math.min(payout.experience(), Integer.MAX_VALUE);
-      world.spawn(loc, ExperienceOrb.class, orb -> orb.setExperience(xp));
+      ExperienceOrbs.spawn(loc, payout.experience());
     }
   }
 }

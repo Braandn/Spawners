@@ -962,20 +962,16 @@ public class SpawnersPlugin extends JavaPlugin {
     Map<String, IntRange> ranges = new HashMap<>();
 
     IntRange passive = new IntRange(1, 3);
-    IntRange village = new IntRange(3, 6);
-    IntRange commonHostile = new IntRange(5, 5);
-    IntRange strongerHostile = new IntRange(5, 10);
-    IntRange eliteHostile = new IntRange(10, 20);
+    IntRange hostile = new IntRange(5, 5);
 
     putRange(
         ranges,
         passive,
-        "ALLAY",
         "ARMADILLO",
         "AXOLOTL",
-        "BAT",
         "BEE",
         "CAMEL",
+        "CAMEL_HUSK",
         "CAT",
         "CHICKEN",
         "COD",
@@ -986,10 +982,12 @@ public class SpawnersPlugin extends JavaPlugin {
         "FROG",
         "GLOW_SQUID",
         "GOAT",
+        "HAPPY_GHAST",
         "HORSE",
         "LLAMA",
         "MOOSHROOM",
         "MULE",
+        "NAUTILUS",
         "OCELOT",
         "PANDA",
         "PARROT",
@@ -999,59 +997,76 @@ public class SpawnersPlugin extends JavaPlugin {
         "RABBIT",
         "SALMON",
         "SHEEP",
+        "SKELETON_HORSE",
         "SNIFFER",
         "SQUID",
-        "TADPOLE",
+        "STRIDER",
+        "TRADER_LLAMA",
         "TROPICAL_FISH",
         "TURTLE",
         "WOLF",
-        "TRADER_LLAMA",
-        "BREEZE");
-
-    putRange(ranges, village, "IRON_GOLEM", "VILLAGER", "WANDERING_TRADER");
-    putRange(ranges, new IntRange(0, 0), "SNOW_GOLEM");
-    putRange(ranges, new IntRange(1, 1), "SILVERFISH", "ENDERMITE");
-    putRange(ranges, new IntRange(1, 4), "SLIME", "MAGMA_CUBE");
+        "ZOMBIE_HORSE",
+        "ZOMBIE_NAUTILUS");
 
     putRange(
         ranges,
-        commonHostile,
+        IntRange.ZERO,
+        "ALLAY",
+        "BAT",
+        "COPPER_GOLEM",
+        "CREAKING",
+        "IRON_GOLEM",
+        "SNOW_GOLEM",
+        "TADPOLE",
+        "VILLAGER",
+        "WANDERING_TRADER");
+
+    putRange(ranges, new IntRange(1, 4), "SLIME", "MAGMA_CUBE");
+    putRange(ranges, new IntRange(3, 3), "ENDERMITE");
+
+    putRange(
+        ranges,
+        hostile,
+        "BOGGED",
+        "CAVE_SPIDER",
         "CREEPER",
         "DROWNED",
         "ENDERMAN",
+        "GHAST",
+        "HOGLIN",
         "HUSK",
+        "ILLUSIONER",
+        "PARCHED",
+        "PHANTOM",
         "PIGLIN",
         "PILLAGER",
+        "SHULKER",
+        "SILVERFISH",
         "SKELETON",
         "SPIDER",
         "STRAY",
         "VEX",
         "VINDICATOR",
+        "WARDEN",
         "WITCH",
+        "WITHER_SKELETON",
+        "ZOGLIN",
         "ZOMBIE",
         "ZOMBIE_VILLAGER",
-        "ZOMBIFIED_PIGLIN",
-        "HOGLIN",
-        "ZOGLIN",
-        "PHANTOM",
-        "SHULKER",
-        "GUARDIAN",
-        "WITHER_SKELETON",
-        "PIGLIN_BRUTE");
+        "ZOMBIFIED_PIGLIN");
 
     putRange(
         ranges,
-        strongerHostile,
+        new IntRange(10, 10),
         "BLAZE",
-        "CAVE_SPIDER",
+        "BREEZE",
+        "ELDER_GUARDIAN",
         "EVOKER",
-        "GHAST",
-        "RAVAGER",
-        "ELDER_GUARDIAN");
+        "GUARDIAN");
 
-    putRange(ranges, eliteHostile, "WARDEN");
+    putRange(ranges, new IntRange(20, 20), "PIGLIN_BRUTE", "RAVAGER");
     putRange(ranges, new IntRange(50, 50), "WITHER");
-    putRange(ranges, new IntRange(12000, 12000), "ENDER_DRAGON");
+    putRange(ranges, new IntRange(500, 500), "ENDER_DRAGON");
 
     return ranges;
   }

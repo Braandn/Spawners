@@ -15,7 +15,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -32,6 +31,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.util.Vector;
 
 import de.braandn.SpawnersPlugin;
+import de.braandn.utils.ExperienceOrbs;
 import de.braandn.utils.GUISession;
 import de.braandn.utils.SpawnerData;
 import de.braandn.utils.SpawnerItem;
@@ -719,10 +719,7 @@ public class SpawnerGUI implements Listener {
         if (item != null) world.dropItemNaturally(loc, item);
       }
       if (payout.experience() > 0) {
-        world.spawn(
-            loc,
-            ExperienceOrb.class,
-            orb -> orb.setExperience((int) Math.min(payout.experience(), Integer.MAX_VALUE)));
+        ExperienceOrbs.spawn(loc, payout.experience());
       }
       world.getBlockAt(data.getBlockX(), data.getBlockY(), data.getBlockZ()).setType(Material.AIR);
     }
@@ -746,27 +743,7 @@ public class SpawnerGUI implements Listener {
 
   private void spawnXpOrbsAtPlayer(Player player, long totalXp) {
     if (totalXp <= 0) return;
-    Location spawnLoc = player.getLocation().add(0.0d, 0.25d, 0.0d);
-    long remaining = totalXp;
-    while (remaining > 0) {
-      int orbValue = getVanillaXpOrbValue(remaining);
-      player.getWorld().spawn(spawnLoc, ExperienceOrb.class, orb -> orb.setExperience(orbValue));
-      remaining -= orbValue;
-    }
-  }
-
-  private int getVanillaXpOrbValue(long amount) {
-    if (amount >= 2477) return 2477;
-    if (amount >= 1237) return 1237;
-    if (amount >= 617) return 617;
-    if (amount >= 307) return 307;
-    if (amount >= 149) return 149;
-    if (amount >= 73) return 73;
-    if (amount >= 37) return 37;
-    if (amount >= 17) return 17;
-    if (amount >= 7) return 7;
-    if (amount >= 3) return 3;
-    return 1;
+    ExperienceOrbs.spawn(player.getLocation().add(0.0d, 0.25d, 0.0d), totalXp);
   }
 
   private void dropLikePlayerThrow(Player player, ItemStack item) {
