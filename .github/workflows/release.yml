@@ -80,25 +80,25 @@ jobs:
       with:
         java-version: ${{ matrix.java_version }}
         distribution: 'temurin'
-        cache: maven
+        cache: gradle
 
-    - name: Build with Maven
+    - name: Build with Gradle
       run: >
-        mvn clean package
-        -Dpaper.version=${{ matrix.paper_version }}
-        -Dmc.version=${{ matrix.mc_version }}
-        -Djava.version=${{ matrix.java_version }}
-        -Drevision=${{ needs.prepare.outputs.release_version }}
+        ./gradlew --no-daemon clean build
+        -PpaperVersion=${{ matrix.paper_version }}
+        -PmcVersion=${{ matrix.mc_version }}
+        -PjavaVersion=${{ matrix.java_version }}
+        -Prevision=${{ needs.prepare.outputs.release_version }}
 
     - name: Normalize release artifact name
       id: artifact
       shell: bash
       run: |
-        mkdir -p target/release
-        built_jar="$(find target -maxdepth 1 -type f -name 'Spawners*.jar' ! -name 'original-*' | head -n 1)"
+        mkdir -p build/release
+        built_jar="$(find build/libs -maxdepth 1 -type f -name 'Spawners*.jar' | head -n 1)"
 
         if [[ -z "$built_jar" ]]; then
-          echo "No built JAR was found in target/."
+          echo "No built JAR was found in build/libs/."
           exit 1
         fi
 
@@ -110,14 +110,14 @@ jobs:
           release_name="${built_name%.jar}-jdk${{ matrix.java_version }}.jar"
         fi
 
-        cp "$built_jar" "target/release/$release_name"
+        cp "$built_jar" "build/release/$release_name"
         echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
 
     - name: Upload Artifacts
       uses: actions/upload-artifact@v7
       with:
         name: jar-${{ matrix.paper_version }}
-        path: target/release/${{ steps.artifact.outputs.release_name }}
+        path: build/release/${{ steps.artifact.outputs.release_name }}
         if-no-files-found: error
 
   release:

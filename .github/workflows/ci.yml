@@ -42,11 +42,11 @@ jobs:
       with:
         java-version: ${{ matrix.java_version }}
         distribution: 'temurin'
-        cache: maven
+        cache: gradle
 
-    - name: Build and test with Maven
+    - name: Build and test with Gradle
       run: >
-        mvn -B clean package
-        -Dpaper.version=${{ matrix.paper_version }}
-        -Dmc.version=${{ matrix.mc_version }}
-        -Djava.version=${{ matrix.java_version }}
+        ./gradlew --no-daemon build
+        -PpaperVersion=${{ matrix.paper_version }}
+        -PmcVersion=${{ matrix.mc_version }}
+        -PjavaVersion=${{ matrix.java_version }}

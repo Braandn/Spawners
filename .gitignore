@@ -1,1 +1,8 @@
-target
+# Build output
+build/
+.gradle/
+.kotlin/
+out/
+
+# Maven leftovers
+target/

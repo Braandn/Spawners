@@ -145,19 +145,19 @@ Every living `EntityType` is accepted except `PLAYER` and `UNKNOWN`. The aliases
 
 ## Building
 
-Java 21 and Maven. The default build targets Minecraft 1.21.11:
+Java 21 (Gradle provisions it automatically if missing; the wrapper is included). The default build targets Minecraft 1.21.11:
 
 ```bash
-mvn clean package
+./gradlew clean build
 ```
 
-Output: `target/Spawners-1.21.11.jar`. For 26.x use Java 25 and override the properties:
+Output: `build/libs/Spawners-1.21.11.jar`. For 26.x use Java 25 and override the properties (`-Prevision=` sets the plugin version):
 
 ```bash
-mvn clean package -Dpaper.version=26.3.build.273-stable -Dmc.version=26.3 -Djava.version=25
+./gradlew clean build -PpaperVersion=26.3.build.273-stable -PmcVersion=26.3 -PjavaVersion=25
 ```
 
-Output: `target/Spawners-26.3.jar`.
+Output: `build/libs/Spawners-26.3.jar`.
 
 ## Troubleshooting
 

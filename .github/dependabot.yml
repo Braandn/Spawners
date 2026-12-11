@@ -9,7 +9,7 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: maven
+  - package-ecosystem: gradle
     directory: /
     schedule:
       interval: monthly
@@ -17,6 +17,6 @@ updates:
       # Paper API versions are set per Minecraft version in the release matrix.
       - dependency-name: io.papermc.paper:paper-api
     groups:
-      maven:
+      gradle:
         patterns:
           - "*"
