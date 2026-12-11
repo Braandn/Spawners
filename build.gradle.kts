@@ -3,7 +3,7 @@ import com.diffplug.spotless.LineEnding
 plugins {
     `java-library`
     id("com.gradleup.shadow") version "9.6.1"
-    id("com.diffplug.spotless") version "8.8.0"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 // Build switches, all overridable with -P (CI builds one jar per Minecraft version):
