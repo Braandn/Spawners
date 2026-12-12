@@ -1,0 +1,54 @@
+name: Latest Paper compatibility
+
+# Compiles and tests the plugin against the newest Paper API build of every
+# Minecraft release from 26.1 on, including releases newer than the ones we
+# support, so API breaks show up before servers update.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Find latest Paper API builds
+      id: versions
+      run: |
+        versions="$(python3 .github/scripts/latest_paper_versions.py)"
+        echo "versions=$versions" >> "$GITHUB_OUTPUT"
+        echo "Testing against: $versions" >> "$GITHUB_STEP_SUMMARY"
+
+  compatibility:
+    name: Compatibility (${{ matrix.paper_version }})
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        paper_version: ${{ fromJSON(needs.discover.outputs.versions) }}
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v7
+
+    - name: Set up JDK 25
+      uses: actions/setup-java@v6
+      with:
+        java-version: '25'
+        distribution: 'temurin'
+        cache: gradle
+
+    - name: Build and test against Paper ${{ matrix.paper_version }}
+      run: >
+        ./gradlew --no-daemon build
+        -PpaperVersion=${{ matrix.paper_version }}
+        -PjavaVersion=25

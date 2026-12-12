@@ -1,18 +1,11 @@
 # Changelog
 
-## [Unreleased]
-
-### Changes
-
-- Ship one jar, `Spawners-<version>.jar`, for Minecraft 1.21.11, 26.1.1, 26.2 and 26.3 instead of one jar per Minecraft version. Delete the old `Spawners-<mc version>.jar` before starting.
-- Log the detected Minecraft version, server software and Java version at startup.
-
 ## [2.0.0] - 2026-12-11
 
 ### Breaking changes
 
 - Renamed the plugin to Spawners; plugins that `depend` or `softdepend` on `MajesticSpawners` must update.
-- Renamed the jar to `Spawners-<mc version>.jar`.
+- Renamed the jar to `Spawners-<version>.jar`. One jar now runs on Minecraft 1.21.11, 26.1.1, 26.2 and 26.3.
 - Delete the old MajesticSpawners jar before starting.
 - Moved the data folder to `plugins/Spawners` automatically.
 - Changed the main command to `/spawners`; the old aliases still work.
@@ -25,6 +18,7 @@
 
 - Added Folia support.
 - Added Minecraft 26.2 and 26.3 support.
+- Added startup logging of the detected Minecraft version, Paper or Folia, and Java version.
 - Added versioned `config.yml` migration (config version `3`).
 - Added migration of old item and block tags, the data folder (with database backup) and default messages.
 - Added `spawner.removal-behavior` to choose protect, drop or destroy per cause.
