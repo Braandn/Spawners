@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   build:
-    name: Build universal jar
+    # Check names match the required status checks on main.
+    name: Build (1.21.11)
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
@@ -40,15 +41,18 @@ jobs:
   # The jar is built against the oldest API; this checks the same sources still
   # compile and pass tests against every newer supported Paper API.
   compatibility:
-    name: Compatibility (${{ matrix.paper_version }})
+    name: Build (${{ matrix.mc_version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        paper_version:
-          - '26.1.1.build.14-alpha'
-          - '26.2.build.135-stable'
-          - '26.3.build.273-stable'
+        include:
+          - mc_version: '26.1.1'
+            paper_version: '26.1.1.build.14-alpha'
+          - mc_version: '26.2'
+            paper_version: '26.2.build.135-stable'
+          - mc_version: '26.3'
+            paper_version: '26.3.build.273-stable'
 
     steps:
     - name: Checkout repository
