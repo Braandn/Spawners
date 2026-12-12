@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Changes
+
+- Ship one jar, `Spawners-<version>.jar`, for Minecraft 1.21.11, 26.1.1, 26.2 and 26.3 instead of one jar per Minecraft version. Delete the old `Spawners-<mc version>.jar` before starting.
+- Log the detected Minecraft version, server software and Java version at startup.
+
 ## [2.0.0] - 2026-12-11
 
 ### Breaking changes

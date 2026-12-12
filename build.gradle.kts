@@ -6,11 +6,15 @@ plugins {
     id("com.diffplug.spotless") version "8.12.0"
 }
 
-// Build switches, all overridable with -P (CI builds one jar per Minecraft version):
-//   ./gradlew build -PpaperVersion=26.3.build.273-stable -PmcVersion=26.3 -PjavaVersion=25 -Prevision=2.0.0
+// One jar runs on every supported Minecraft version (1.21.11, 26.1.1, 26.2, 26.3).
+// It compiles against the oldest supported Paper API and emits Java 21 bytecode.
+// CI also compiles and tests against each newer API to catch API breaks:
+//   ./gradlew build -PpaperVersion=26.3.build.273-stable -PjavaVersion=25
 val paperVersion = providers.gradleProperty("paperVersion").getOrElse("1.21.11-R0.1-SNAPSHOT")
-val mcVersion = providers.gradleProperty("mcVersion").getOrElse("1.21.11")
+// JDK used to compile and test; 26.x Paper API class files need 25.
 val javaVersion = providers.gradleProperty("javaVersion").getOrElse("21").toInt()
+// Bytecode level of the jar: the Java version of the oldest supported server.
+val javaRelease = 21
 
 group = "de.braandn"
 version = providers.gradleProperty("revision").getOrElse("2.0.0")
@@ -34,10 +38,14 @@ java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(javaVersion)
     }
+    // A compatibility check compiles Java 21 bytecode against a Java 25 Paper API.
+    if (javaVersion > javaRelease) {
+        disableAutoTargetJvm()
+    }
 }
 
 tasks.withType<JavaCompile>().configureEach {
-    options.release = javaVersion
+    options.release = javaRelease
     options.encoding = "UTF-8"
 }
 
@@ -59,7 +67,7 @@ tasks.jar {
 
 tasks.shadowJar {
     archiveBaseName = "Spawners"
-    archiveVersion = mcVersion
+    archiveVersion = project.version.toString()
     archiveClassifier = ""
     mergeServiceFiles()
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
