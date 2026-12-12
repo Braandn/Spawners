@@ -8,7 +8,7 @@ Overview: [README](README.md).
 
 ## Installation
 
-1. Download or build `Spawners-<mc version>.jar` and put it in `plugins/`.
+1. Download or build `Spawners-<version>.jar` (one jar for every supported Minecraft version) and put it in `plugins/`.
 2. Start the server once to generate the files.
 3. Edit `config.yml` and `drops.yml`.
 4. Run `/spawners reload`, or restart.
@@ -145,19 +145,19 @@ Every living `EntityType` is accepted except `PLAYER` and `UNKNOWN`. The aliases
 
 ## Building
 
-Java 21 (Gradle provisions it automatically if missing; the wrapper is included). The default build targets Minecraft 1.21.11:
+Java 21 (Gradle provisions it automatically if missing; the wrapper is included). The build compiles against the oldest supported Paper API (1.21.11) to Java 21 bytecode, so the jar runs on every supported version:
 
 ```bash
 ./gradlew clean build
 ```
 
-Output: `build/libs/Spawners-1.21.11.jar`. For 26.x use Java 25 and override the properties (`-Prevision=` sets the plugin version):
+Output: `build/libs/Spawners-<version>.jar`. `-Prevision=` sets the plugin version.
+
+To check the sources against a newer Paper API (CI does this for every supported version), override the API and use Java 25. The jar still targets Java 21:
 
 ```bash
-./gradlew clean build -PpaperVersion=26.3.build.273-stable -PmcVersion=26.3 -PjavaVersion=25
+./gradlew clean build -PpaperVersion=26.3.build.273-stable -PjavaVersion=25
 ```
-
-Output: `build/libs/Spawners-26.3.jar`.
 
 ## Troubleshooting
 

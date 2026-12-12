@@ -29,12 +29,10 @@ See [SETUP.md](SETUP.md) for installation, configuration, commands and permissio
 
 ## Compatibility
 
-Folia is supported.
+One jar, `Spawners-<version>.jar`, runs on every supported version. It detects the server version at startup. Folia is supported.
 
-- Minecraft `1.21.11` with Paper `1.21.11-R0.1-SNAPSHOT` and Java `21`
-- Minecraft `26.1.1` with Paper `26.1.1.build.14-alpha` and Java `25`
-- Minecraft `26.2` with Paper `26.2.build.135-stable` and Java `25`
-- Minecraft `26.3` with Paper `26.3.build.273-stable` and Java `25`
+- Minecraft `1.21.11` (Java `21`)
+- Minecraft `26.1.1`, `26.2` and `26.3` (Java `25`)
 
 Keywords: DonutSMP spawner plugin, stacked spawners, virtual spawners, lifesteal, SMP.
 

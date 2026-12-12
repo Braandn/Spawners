@@ -109,6 +109,15 @@ public class SpawnersPlugin extends JavaPlugin {
     return Bukkit.getPluginManager().getPlugin(LegacyDataFolder.LEGACY_NAME) != null;
   }
 
+  private static boolean isFolia() {
+    try {
+      Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
+      return true;
+    } catch (ClassNotFoundException e) {
+      return false;
+    }
+  }
+
   @Override
   public void onEnable() {
     if (startupBlocker == null && isLegacyPluginLoaded()) {
@@ -121,6 +130,15 @@ public class SpawnersPlugin extends JavaPlugin {
     }
 
     instance = this;
+    getLogger()
+        .info(
+            "Detected Minecraft "
+                + Bukkit.getMinecraftVersion()
+                + " on "
+                + (isFolia() ? "Folia" : "Paper")
+                + ", Java "
+                + Runtime.version().feature()
+                + ".");
     configManager = new ConfigManager(this);
     try {
       configManager.ensureMainConfigUpToDate();
