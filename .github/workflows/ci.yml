@@ -42,6 +42,8 @@ jobs:
   # compile and pass tests against every newer supported Paper API.
   compatibility:
     name: Build (${{ matrix.mc_version }})
+    # The first build fills the dependency cache; without it, Maven Central rate-limits the parallel jobs.
+    needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

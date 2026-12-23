@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.0.2] - 2026-12-23
+
+- Moved the periodic save to an async thread, so it no longer takes server tick time.
+
 ## [2.0.1] - 2026-12-23
 
 - Fixed an item duplication case in the storage GUI. Updating is recommended for every server.

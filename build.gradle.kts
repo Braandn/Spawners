@@ -19,7 +19,7 @@ val javaVersion = providers.gradleProperty("javaVersion").getOrElse("21").toInt(
 val javaRelease = 21
 
 group = "de.braandn"
-version = providers.gradleProperty("revision").getOrElse("2.0.1")
+version = providers.gradleProperty("revision").get()
 
 repositories {
     mavenCentral()

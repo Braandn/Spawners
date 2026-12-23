@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.logging.Level;
@@ -81,7 +82,7 @@ public class SpawnersPlugin extends JavaPlugin {
   private final Map<ChunkKey, ScheduledTask> chunkTasks = new ConcurrentHashMap<>();
   private DropCatalogService dropCatalogService;
   private SpawnerRecipeService spawnerRecipeService;
-  private SpawnerPersistenceService persistenceService;
+  private volatile SpawnerPersistenceService persistenceService;
   private volatile ScheduledTask saveTask;
 
   public static SpawnersPlugin getInstance() {
@@ -275,11 +276,13 @@ public class SpawnersPlugin extends JavaPlugin {
   }
 
   public void flushDirty() {
-    if (persistenceService == null) {
+    // Runs on the save thread; onDisable may clear the field meanwhile.
+    SpawnerPersistenceService service = persistenceService;
+    if (service == null) {
       return;
     }
 
-    snapshotDirtySpawners(false, persistenceService::queueUpsert);
+    snapshotDirtySpawners(false, service::queueUpsert);
   }
 
   public Map<String, SpawnerData> getSpawnerCache() {
@@ -904,10 +907,10 @@ public class SpawnersPlugin extends JavaPlugin {
   private void scheduleSaveTask() {
     cancelSaveTask();
     long saveIntervalSecs = getConfig().getLong("spawner.save-interval-seconds", 60L);
-    long saveIntervalTicks = Math.max(20L, saveIntervalSecs * 20L);
+    long period = Math.max(1L, saveIntervalSecs);
     saveTask =
-        Bukkit.getGlobalRegionScheduler()
-            .runAtFixedRate(this, task -> flushDirty(), saveIntervalTicks, saveIntervalTicks);
+        Bukkit.getAsyncScheduler()
+            .runAtFixedRate(this, task -> flushDirty(), period, period, TimeUnit.SECONDS);
   }
 
   private void cancelSaveTask() {
