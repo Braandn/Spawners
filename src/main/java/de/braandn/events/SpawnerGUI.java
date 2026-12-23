@@ -59,6 +59,7 @@ public class SpawnerGUI implements Listener {
           Map.entry("confirm-gui.cancel", 15));
 
   public static void openMainGui(Player player, SpawnerData data, boolean isOwner) {
+    flushOwnStorageSync(player);
     Inventory inv = Bukkit.createInventory(null, 27, buildMainTitle(data));
     renderMainInventory(inv, data);
 
@@ -80,6 +81,7 @@ public class SpawnerGUI implements Listener {
 
   private static void openStorageGui(
       Player player, SpawnerData data, boolean isOwner, int page, String selectedStorageFilter) {
+    flushOwnStorageSync(player);
     SpawnersPlugin plugin = SpawnersPlugin.getInstance();
     int normalizedPage = normalizeStoragePage(data, page);
     String normalizedSelection = normalizeStorageSelection(selectedStorageFilter);
@@ -170,7 +172,29 @@ public class SpawnerGUI implements Listener {
     }
   }
 
+  /**
+   * Writes the pending edit of the player's current storage page. Must run before another screen
+   * replaces the session: the close handler and the delayed sync only know the tracked session, so
+   * the items the player already took would stay in the storage as well.
+   */
+  private static void flushOwnStorageSync(Player player) {
+    SpawnersPlugin plugin = SpawnersPlugin.getInstance();
+    GUISession session = plugin.getGuiSession(player.getUniqueId());
+    if (session == null
+        || session.getType() != GUISession.Type.STORAGE
+        || !session.isStorageSyncPending()) {
+      return;
+    }
+
+    SpawnerData data = plugin.getSpawnerCache().get(session.getSpawnerId());
+    if (data != null && syncStoragePage(session, data)) {
+      refreshOpenSessions(data, player.getUniqueId());
+    }
+    session.setStorageSyncPending(false);
+  }
+
   public static void openStackGui(Player player, SpawnerData data) {
+    flushOwnStorageSync(player);
     boolean isOwner = player.getUniqueId().toString().equals(data.getOwnerUuid());
     String title =
         SpawnerItem.color(
@@ -189,6 +213,7 @@ public class SpawnerGUI implements Listener {
   }
 
   public static void openConfirmGui(Player player, SpawnerData data, int pendingAmount) {
+    flushOwnStorageSync(player);
     boolean isOwner = player.getUniqueId().toString().equals(data.getOwnerUuid());
     int addableAmount = getAddableSpawnerAmount(data, pendingAmount);
     int previewAmount = getPreviewSpawnerAmount(data, pendingAmount);

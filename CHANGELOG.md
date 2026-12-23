@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.0.1] - 2026-12-23
+
+- Fixed an item duplication case in the storage GUI. Updating is recommended for every server.
+
 ## [2.0.0] - 2026-12-11
 
 ### Breaking changes
