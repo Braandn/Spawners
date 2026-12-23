@@ -1,11 +1,11 @@
 name: Publish to Hangar
 
+# Called by ci.yml after every build passed.
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
+  workflow_call:
+    secrets:
+      HANGAR_API_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -16,10 +16,9 @@ concurrency:
 
 jobs:
   publish:
-    # Forks do not have the Hangar token. Create a Snapshot channel on the Hangar
+    # Create a Snapshot channel on the Hangar
     # project before the first publish from main. The API key needs create_version,
     # and edit_page so the README can be synced to the resource page.
-    if: github.repository_owner == 'Braandn'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
 
 permissions:
@@ -10,7 +11,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A push may be publishing to Hangar already.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -94,3 +96,12 @@ jobs:
         ./gradlew --no-daemon build
         -PpaperVersion=${{ matrix.paper_version }}
         -PjavaVersion=25
+
+  # Snapshot from main, Release from a v* tag; only when all builds above are green. Forks have no Hangar token.
+  publish:
+    name: Hangar
+    needs: [build, compatibility]
+    if: github.event_name == 'push' && github.repository_owner == 'Braandn'
+    uses: ./.github/workflows/publish.yml
+    secrets:
+      HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
