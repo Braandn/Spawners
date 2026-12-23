@@ -30,7 +30,18 @@ jobs:
       with:
         distribution: temurin
         java-version: "21"
-        cache: gradle
+
+    # Falls back to the newest older cache: a build without any cache hits Maven Central's rate limit.
+    - name: Cache Gradle dependencies
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.gradle/caches
+          ~/.gradle/wrapper
+        key: gradle-1.21.11-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
+        restore-keys: |
+          gradle-1.21.11-
+          gradle-
 
     - name: Publish
       env:
