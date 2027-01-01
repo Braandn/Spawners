@@ -28,7 +28,7 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperVersion")
-    implementation("org.xerial:sqlite-jdbc:3.54.1.0")
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
 
     testImplementation("io.papermc.paper:paper-api:$paperVersion")
     testImplementation(platform("org.junit:junit-bom:6.1.3"))
